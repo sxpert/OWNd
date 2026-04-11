@@ -1,4 +1,4 @@
-""" This module contains OpenWebNet messages definition """  # pylint: disable=too-many-lines
+"""This module contains OpenWebNet messages definition"""  # pylint: disable=too-many-lines
 
 import datetime
 import re
@@ -640,6 +640,7 @@ class OWNHeatingEvent(OWNEvent):
         self._mode_name = None
         self._set_temperature = None
         self._local_offset = None
+        self._knob_pos = None
         self._local_set_temperature = None
         self._measured_temperature = None
         self._secondary_temperature = None
@@ -764,20 +765,42 @@ class OWNHeatingEvent(OWNEvent):
 
         elif self._dimension == 13:  # Local offset
             self._type = MESSAGE_TYPE_LOCAL_OFFSET
-            if (
-                self._dimension_value[0] == "0"
-                or self._dimension_value[0] == "00"
-                or self._dimension_value[0] == "4"
-                or self._dimension_value[0] == "5"
-            ):
-                self._local_offset = 0
-            elif self._dimension_value[0].startswith("0"):
-                self._local_offset = int(f"{self._dimension_value[0][1:]}")
+            
+            _dv = self._dimension_value[0]
+            # if (
+            #     self._dimension_value[0] == "0"
+            #     or self._dimension_value[0] == "00"
+            #     or self._dimension_value[0] == "4"
+            #     or self._dimension_value[0] == "5"
+            # ):
+            #     self._local_offset = 0
+            if _dv in [ "0", "00" ]:
+                self._knob_pos = "0"
+            elif _dv == "4":
+                self._knob_pos = "OFF"
+            elif _dv == "5":
+                self._knob_pos = "*"
+            elif _dv.startswith("0"):
+                # self._local_offset = int(f"{self._dimension_value[0][1:]}")
+                self._knob_pos = f"+{_dv[1:]}" 
             else:
-                self._local_offset = -int(f"{self._dimension_value[0][1:]}")
-            self._human_readable_log = (
-                f"Zone {self._zone}'s local offset is set to {self._local_offset}°C."
-            )
+                # self._local_offset = -int(f"{self._dimension_value[0][1:]}")
+                self._knob_pos = f"-{_dv[1:]}"
+            
+            _log_suffix = ''
+            if _dv in [ "4", "5" ]:
+                self._local_offset = 0
+                _log_suffix = "."
+            else:
+                self._local_offset = int(self._knob_pos)
+                _log_suffix = "°C"
+
+            # self._human_readable_log = (
+            #     f"Zone {self._zone}'s local offset is set to {self._local_offset}°C."
+            # )
+            
+            self._human_readable_log = f"Zone {self._zone}'s local offset is set to {self._knob_pos}{_ls_suff}"
+
 
         elif self._dimension == 14:  # Set temperature
             self._type = MESSAGE_TYPE_TARGET_TEMPERATURE
@@ -947,6 +970,10 @@ class OWNHeatingEvent(OWNEvent):
     @property
     def local_offset(self) -> int:
         return self._local_offset
+
+    @property
+    def knob_pos(self) -> str:
+        return self._knob_pos
 
     @property
     def local_set_temperature(self) -> float:
