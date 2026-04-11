@@ -4,8 +4,9 @@
 import argparse
 import asyncio
 import logging
+from re import M
 
-from .message import OWNMessage
+from ._message import OWNMessage
 
 from .connection import OWNEventSession, OWNGateway
 
@@ -128,7 +129,13 @@ if __name__ == "__main__":
         "logger": _logger,
     }
 
-    loop = asyncio.get_event_loop()
+    # try both for newer versions of python
+    try:
+        loop = asyncio.get_event_loop()
+    except RuntimeError:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+
     main_task = asyncio.ensure_future(main(_arguments, event_session))
     # loop.set_debug(True)
 

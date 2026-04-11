@@ -165,11 +165,15 @@ class OWNSession:
 
     SEPARATOR = "##".encode()
 
+    # annotations for stream reader/writer:
+    _stream_reader: asyncio.StreamReader | None
+    _stream_writer: asyncio.StreamWriter | None
+
     def __init__(
         self,
-        gateway: OWNGateway = None,
+        gateway: OWNGateway | None = None,
         connection_type: str = "test",
-        logger: logging.Logger = None,
+        logger: logging.Logger | None = None,
     ):
         """Initialize the class
         Arguments:
@@ -180,11 +184,13 @@ class OWNSession:
 
         self._gateway = gateway
         self._type = connection_type.lower()
-        self._logger = logger
+        if logger is not None:
+            self._logger = logger
+        else:
+            # obtain a default logger
+            self._logger = logging.getLogger(__name__)
 
-        # annotations for stream reader/writer:
-        self._stream_reader: asyncio.StreamReader
-        self._stream_writer: asyncio.StreamWriter
+
         # init them to None:
         self._stream_reader = None
         self._stream_writer = None
@@ -312,6 +318,35 @@ class OWNSession:
                 await asyncio.sleep(60)
                 retry_count += 1
 
+
+    async def _send(self: OWNSession, data: bytes | str) -> int:
+        raw_data: bytes
+        if type(data) is str:
+            raw_data = data.encode()
+        elif type(data) is bytes:
+            raw_data = data
+        else:
+            raise AttributeError(f"Invalid data type ({type(data)}) - expected str or bytes")
+        self._logger.debug(f"> {raw_data}")
+        if self._stream_writer:
+            self._stream_writer.write(raw_data)
+            await self._stream_writer.drain()
+            return len(raw_data)
+        self._logger.error(f"Unable to send {raw_data}, no self._stream_writer")
+        await asyncio.sleep(0)
+        return -1
+
+    async def _recv(self: OWNSession) -> str:
+        if self._stream_reader:
+            raw_data: bytes = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
+            self._logger.debug(f"< {raw_data}")
+            return raw_data.decode()
+        else:
+            self._logger.error(f"Unable to receive data, no self._stream_reader")
+            await asyncio.sleep(0)
+            return ''
+
+
     async def close(self) -> None:
         """Closes the connection to the OpenWebNet gateway"""
 
@@ -319,12 +354,12 @@ class OWNSession:
         if self._stream_writer is not None:
             self._stream_writer.close()
             await self._stream_writer.wait_closed()
-        if self._gateway is not None:
+        if self._gateway is not None and self._logger:
             self._logger.debug(
                 "%s %s session closed.", self._gateway.log_id, self._type.capitalize()
             )
 
-    async def _negotiate(self) -> dict:
+    async def _negotiate(self) -> dict[str, bool | str | None]:
         type_id = 0 if self._type == "command" else 1
         error = False
         error_message = None
@@ -333,11 +368,10 @@ class OWNSession:
             "%s Negotiating %s session.", self._gateway.log_id, self._type
         )
 
-        self._stream_writer.write(f"*99*{type_id}##".encode())
-        await self._stream_writer.drain()
+        await self._send(f"*99*{type_id}##")
 
-        raw_response = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
-        resulting_message = OWNSignaling(raw_response.decode())
+        msg_str: str = await self._recv()
+        resulting_message = OWNSignaling(msg_str)
         # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
 
         if resulting_message.is_nack():
@@ -347,8 +381,8 @@ class OWNSession:
             error = True
             error_message = "connection_refused"
 
-        raw_response = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
-        resulting_message = OWNSignaling(raw_response.decode())
+        msg_str = await self._recv()
+        resulting_message = OWNSignaling(msg_str)
         if resulting_message.is_nack():
             error = True
             error_message = "negotiation_refused"
@@ -371,8 +405,7 @@ class OWNSession:
                     "%s Connection requires a password but none was provided.",
                     self._gateway.log_id,
                 )
-                self._stream_writer.write("*#*0##".encode())
-                await self._stream_writer.drain()
+                await self._send("*#*0##")
             else:
                 method = "sha"
                 if resulting_message.is_sha_1():
@@ -386,10 +419,9 @@ class OWNSession:
                     self._gateway.log_id,
                     method,
                 )
-                self._stream_writer.write("*#*1##".encode())
-                await self._stream_writer.drain()
-                raw_response = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
-                resulting_message = OWNSignaling(raw_response.decode())
+                await self._send("*#*1##")
+                msg_str = await self._recv()
+                resulting_message = OWNSignaling(msg_str)
                 if resulting_message.is_nonce():
                     server_random_string_ra = resulting_message.nonce
                     # self._logger.debug("%s Received Ra.", self._gateway.log_id)
@@ -404,14 +436,10 @@ class OWNSession:
                         self._gateway.log_id,
                         self._type,
                     )
-                    self._stream_writer.write(hashed_password.encode())
-                    await self._stream_writer.drain()
+                    await self._send(hashed_password)
                     try:
-                        raw_response = await asyncio.wait_for(
-                            self._stream_reader.readuntil(OWNSession.SEPARATOR),
-                            timeout=5,
-                        )
-                        resulting_message = OWNSignaling(raw_response.decode())
+                        msg_str = await asyncio.wait_for(self._recv(), timeout=5)
+                        resulting_message = OWNSignaling(msg_str)
                         if resulting_message.is_nack():
                             error = True
                             error_message = "password_error"
@@ -434,8 +462,7 @@ class OWNSession:
                                 # self._logger.debug(
                                 #     "%s Server identity confirmed.", self._gateway.log_id
                                 # )
-                                self._stream_writer.write("*#*1##".encode())
-                                await self._stream_writer.drain()
+                                await self._send("*#*1##")
                                 self._logger.debug(
                                     "%s Session established successfully.", self._gateway.log_id
                                 )
@@ -444,8 +471,7 @@ class OWNSession:
                                     "%s Server identity could not be confirmed.",
                                     self._gateway.log_id,
                                 )
-                                self._stream_writer.write("*#*0##".encode())
-                                await self._stream_writer.drain()
+                                await self._send("*#*0##")
                                 error = True
                                 error_message = "negociation_error"
                                 self._logger.error(
@@ -478,10 +504,9 @@ class OWNSession:
                 self._logger.debug(
                     "%s Sending %s session password.", self._gateway.log_id, self._type
                 )
-                self._stream_writer.write(hashed_password.encode())
-                await self._stream_writer.drain()
-                raw_response = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
-                resulting_message = OWNSignaling(raw_response.decode())
+                await self._send(hashed_password)
+                msg_str = await self._recv()
+                resulting_message = OWNSignaling(msg_str)
                 # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
                 if resulting_message.is_nack():
                     error = True
@@ -657,7 +682,7 @@ class OWNEventSession(OWNSession):
         """Acts as an entry point to read messages on the event bus.
         It will read one frame and return it as an OWNMessage object"""
         try:
-            data = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
+            data = await self._recv()
             _decoded_data = data.decode()
             _message = OWNMessage.parse(_decoded_data)
             return _message if _message else _decoded_data
@@ -704,7 +729,7 @@ class OWNCommandSession(OWNSession):
 
             self._stream_writer.write(str(message).encode())
             await self._stream_writer.drain()
-            raw_response = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
+            raw_response = await self._recv()
             resulting_message = OWNMessage.parse(raw_response.decode())
 
             while not isinstance(resulting_message, OWNSignaling):
@@ -714,7 +739,7 @@ class OWNCommandSession(OWNSession):
                     message,
                     resulting_message,
                 )
-                raw_response = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
+                raw_response = await self._recv()
                 resulting_message = OWNMessage.parse(raw_response.decode())
 
             if resulting_message.is_nack():
