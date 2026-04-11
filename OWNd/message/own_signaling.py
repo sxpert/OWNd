@@ -1,3 +1,8 @@
+from __future__ import annotations
+
+from logging import Logger, getLogger
+logger: Logger = getLogger(__name__)
+
 from .own_message import OWNMessage
 
 class OWNSignaling(OWNMessage):
@@ -7,6 +12,7 @@ class OWNSignaling(OWNMessage):
     """
 
     def __init__(self, data):  # pylint: disable=super-init-not-called
+        logger.critical(f"{self.__class__.__name__}({data})")
         self._raw = data
         self._family = None
         self._type = "UNKNOWN"

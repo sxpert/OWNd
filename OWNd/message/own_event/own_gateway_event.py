@@ -1,7 +1,11 @@
+from logging import Logger, getLogger
+
+logger: Logger = getLogger(__name__)
+
 from .own_event import OWNEvent
 
 class OWNGatewayEvent(OWNEvent):
-    def __init__(self, data):
+    def __init__(self: OWNGatewayEvent, data: str) -> None:
         super().__init__(data)
 
         self._year = None
@@ -27,6 +31,8 @@ class OWNGatewayEvent(OWNEvent):
 
         self._kernel_version = None
         self._distribution_version = None
+
+        logger.error(f"{self.__class__.__name__} {self._raw}")
 
         if self._dimension == 0:
             self._hour = self._dimension_value[0]

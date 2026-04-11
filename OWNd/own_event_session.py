@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from asyncio import IncompleteReadError
 import logging
+from typing import TYPE_CHECKING
 
-from .message import OWNMessage
 from .own_gateway import OWNGateway
 from .own_session import OWNSession
+
+if TYPE_CHECKING:
+    from .message import OWNMessage
 
 class OWNEventSession(OWNSession):
     def __init__(self, gateway: OWNGateway, logger: logging.Logger | None = None) -> None:
@@ -31,6 +34,7 @@ class OWNEventSession(OWNSession):
         Acts as an entry point to read messages on the event bus.
         It will read one frame and return it as an OWNMessage object
         """
+        from .message import OWNMessage
         try:
         
             msg_str: str = await self._recv()

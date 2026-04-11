@@ -5,190 +5,286 @@ from logging import Logger, getLogger
 
 LOGGER: Logger = getLogger(__name__)
 
-import re
 from re import Pattern, Match
 from collections.abc import Callable
+
+from .own_message_regexp import (
+    MSG_RE_STATUS,                 
+    MSG_RE_STATUS_REQUEST,         
+    MSG_RE_DIMENSION_WRITING,      
+    MSG_RE_DIMENSION_REQUEST,      
+    MSG_RE_DIMENSION_REQUEST_REPLY,
+)
 
 
 class OWNMessage:
 
-    #  *#*1##
-    _ACK:             Pattern[str] = re.compile(r"^\*#\*1##$")  
-    #  *#*0##
-    _NACK:            Pattern[str] = re.compile(r"^\*#\*0##$")  
-    #  *99*0##
-    _COMMAND_SESSION: Pattern[str] = re.compile(r"^\*99\*0##$")  
-    #  *99*1##
-    _EVENT_SESSION:   Pattern[str] = re.compile(r"^\*99\*1##$")  
-    #  *#123456789##
-    _NONCE:           Pattern[str] = re.compile(r"^\*#(\d+)##$")  
-    #  *98*SHA##
-    _SHA:             Pattern[str] = re.compile(r"^\*98\*(\d)##$")  
-
-    #  *WHO*WHAT*WHERE##
-    _STATUS: Pattern[str] = re.compile(
-        r"^\*(?P<who>\d+)"
-        r"\*(?P<what>\d+)(?P<what_param>(?:#\d+)*)"
-        r"\*(?P<where>\*|#?\d+)(?P<where_param>(?:#\d+)*)##$")  
-    
-    #  *#WHO*WHERE
-    _STATUS_REQUEST: Pattern[str] = re.compile(r"^\*#(?P<who>\d+)\*(?P<where>#?\d+)(?P<where_param>(?:#\d+)*)##$")  
-
-    #  *#WHO*WHERE*#DIMENSION*VAL1*VALn##
-    _DIMENSION_WRITING: Pattern[str] = re.compile(
-        r"^\*#(?P<who>\d+)"
-        r"\*(?P<where>#?\d+)?(?P<where_param>(?:#\d+)*)?"
-        r"\*#(?P<dimension>\d+)(?P<dimension_param>(?:#\d+)*)?(?P<dimension_value>(?:\*\d*)+)##$")  
-    
-    #  *#WHO*WHERE*DIMENSION##
-    _DIMENSION_REQUEST: Pattern[str] = re.compile(r"^\*#(?P<who>\d+)\*(?P<where>#?\d+)?(?P<where_param>(?:#\d+)*)?\*(?P<dimension>\d+)##$")  
-    
-    #  *#WHO*WHERE*DIMENSION*VAL1*VALn##
-    _DIMENSION_REQUEST_REPLY: Pattern[str] = re.compile(
-        r"^\*#(?P<who>\d+)"
-        r"\*(?P<where>#?\d+)?(?P<where_param>(?:#\d+)*)?"
-        r"\*(?P<dimension>\d+)(?P<dimension_param>(?:#\d+)*)?(?P<dimension_value>(?:\*\d*)+)##$")  
-
     """ Base class for all OWN messages """
 
     _raw: str
+    _match: Match[str] | None
+    _groupdict: dict[str, str] | None
+    
     _human_readable_log: str
+    
+    _who: int | None
+    _what: str | int | None
+    _what_param: list[str] | None
+    _where: str | None
+    _where_param: list[str] | None
+    _dimension: int | None
+    _dimension_param: list[str] | None
+    _dimension_value: list[str] | None
+
     _family: str
-    _who: str
-    _where: str
     _is_valid_message: bool
 
-    def func_status(self: OWNMessage) -> None:
-        self._is_valid_message = True
-        self._match = self._STATUS.match(self._raw)
-        self._family = "EVENT"
+    #==============================================================================================
+    #
+    #
+    #
+    #==============================================================================================
+
+    def _group(self: OWNMessage, group_name: str) -> str | None:
+        # cache group_dict for later use
+        if self._group_dict is None:
+            if self._match is None:
+                return None
+            _gd: dict[str, str] = self._match.groupdict()
+            self._group_dict = _gd
+
+        _s: str | None = self._group_dict.get(group_name, None)
+        return _s
+    
+    def _parse_who(self: OWNMessage) -> None:
+        s_who: str | None = self._group('who')
+        if s_who is not None and s_who.isnumeric():
+            self._who = int(s_who)
+            return
+        raise ValueError(f"'{self._raw}' WHO '{s_who}'")
+
+    def _parse_what(self: OWNMessage) -> None:
+        s_what: str | None = self._group('what')
+        if s_what is not None:
+            if s_what.isnumeric():
+                self._what = int(s_what)
+            else:
+                self._what = s_what
+            return
+        raise ValueError(f"'{self._raw}' WHAT '{s_what}'")
+
+    def _parse_what_param(self: OWNMessage) -> None:
+        s_what_param: str | None = self._group('what_param')
+        if s_what_param is not None:
+            l_what_param: list[str] = s_what_param.split('#')
+            self._what_param = l_what_param[1:]
+            return
+        raise ValueError(f"'{self._raw}' WHAT_PARAM '{s_what_param}'")
+
+    def _parse_where(self: OWNMessage) -> None:
+        s_where: str | None = self._group('where')
+        if s_where is not None:
+            self._where = s_where
+            return
+        raise ValueError(f"'{self._raw}' WHERE '{s_where}'")
+
+    def _parse_where_param(self: OWNMessage) -> None:
+        s_where_param: str | None = self._group('where_param')
+        if s_where_param is not None:
+            l_where_param: list[str] = s_where_param.split('#')
+            self._where_param = l_where_param[1:]
+            return
+        raise ValueError(f"{self._raw}' WHERE_PARAM '{s_where_param}'")
+
+    def _parse_dimension(self: OWNMessage) -> None:
+        s_dimension: str | None = self._group('dimension')
+        if s_dimension is not None and s_dimension.isnumeric():
+            self._dimension = int(s_dimension)
+            return
+        raise ValueError(f"'{self._raw}' DIMENSION '{s_dimension}'")
+
+    def _parse_dimension_param(self: OWNMessage) -> None:
+        s_dimension_param: str | None = self._group('dimension_param')
+        if s_dimension_param is not None:
+            l_dimension_param: list[str] = s_dimension_param.split('#')
+            self._dimension_param = l_dimension_param[1:]
+            return
+        raise ValueError(f"'{self._raw}' DIMENSION_PARAM '{s_dimension_param}'")
+
+    def _parse_dimension_value(self: OWNMessage) -> None:
+        s_dimension_value: str | None = self._group('dimension_value')
+        if s_dimension_value is not None:
+            l_dimension_value: list[str] = s_dimension_value.split('*')
+            self._dimension_value = l_dimension_value[1:]
+            return
+        raise ValueError(f"'{self._raw}' DIMENSION_VALUE '{s_dimension_value}'")
+
+    #==============================================================================================
+    #
+    #
+    #
+    #==============================================================================================
+
+    def func_status(self: OWNMessage) -> bool:
+        try:
+            self._parse_who()
+            self._parse_what()
+            self._parse_what_param()
+            self._parse_where()
+            self._parse_where_param()
+        except ValueError as e:
+            LOGGER.warning(self._group_dict)
+            LOGGER.exception(e)
+            return False
+
         self._message_type = "STATUS"
-        self._who = int(self._match.group("who"))
-        self._what = int(self._match.group("what"))
         if self._what == 1000:
             self._family = "COMMAND_TRANSLATION"
-        self._what_param = self._match.group("what_param").split("#")
-        del self._what_param[0]
-        self._where = self._match.group("where")
-        self._where_param = self._match.group("where_param").split("#")
-        del self._where_param[0]
-        self._dimension = None
-        self._dimension_param = None
-        self._dimension_value = None
+        else:
+            self._family = "EVENT"
 
-    def func_status_request(self: OWNMessage) -> None:
         self._is_valid_message = True
-        self._match = self._STATUS_REQUEST.match(self._raw)
+        return True
+
+    def func_status_request(self: OWNMessage) -> bool:
+        try:
+            self._parse_who()
+            self._parse_where()
+            self._parse_where_param()
+        except ValueError as e:
+            LOGGER.warning(self._group_dict)
+            LOGGER.exception(e)
+            return False
+        
         self._family = "REQUEST"
         self._message_type = "STATUS_REQUEST"
-        self._who = int(self._match.group("who"))
-        self._what = None
-        self._what_param = None
-        self._where = self._match.group("where")
-        self._where_param = self._match.group("where_param").split("#")
-        del self._where_param[0]
-        self._dimension = None
-        self._dimension_param = None
-        self._dimension_value = None
 
-    def func_dimension_writing(self: OWNMessage) -> None:
         self._is_valid_message = True
-        self._match = self._DIMENSION_WRITING.match(self._raw)
+        return True
+
+    def func_dimension_writing(self: OWNMessage) -> bool:
+        try:
+            self._parse_who()
+            self._parse_where()
+            self._parse_where_param()
+            self._parse_dimension()
+            self._parse_dimension_param()
+            self._parse_dimension_value()
+        except ValueError as e:
+            LOGGER.warning(self._group_dict)
+            LOGGER.exception(e)
+            return False
+
         self._family = "COMMAND"
         self._message_type = "DIMENSION_WRITING"
-        self._who = int(self._match.group("who"))
-        self._what = None
-        self._what_param = None
-        self._where = self._match.group("where")
-        self._where_param = self._match.group("where_param").split("#")
-        del self._where_param[0]
-        self._dimension = int(self._match.group("dimension"))
-        self._dimension_param = self._match.group("dimension_param").split("#")
-        del self._dimension_param[0]
-        self._dimension_value = self._match.group("dimension_value").split("*")
-        del self._dimension_value[0]
 
-    def func_dimension_request(self: OWNMessage) -> None:
         self._is_valid_message = True
-        self._match = self._DIMENSION_REQUEST.match(self._raw)
+        return True
+
+    def func_dimension_request(self: OWNMessage) -> bool:
+        try:
+            self._parse_who()
+            self._parse_where()
+            self._parse_where_param()
+            self._parse_dimension()
+        except ValueError as e:
+            LOGGER.warning(self._group_dict)
+            LOGGER.exception(e)
+            return False
+
         self._family = "REQUEST"
         self._message_type = "DIMENSION_REQUEST"
-        self._who = int(self._match.group("who"))
-        self._what = None
-        self._what_param = None
-        self._where = self._match.group("where")
-        self._where_param = self._match.group("where_param").split("#")
-        del self._where_param[0]
-        self._dimension = int(self._match.group("dimension"))
-        self._dimension_param = None
-        self._dimension_value = None
 
-    def func_dimension_request_reply(self: OWNMessage) -> None:
         self._is_valid_message = True
-        self._match = self._DIMENSION_REQUEST_REPLY.match(self._raw)
+        return True
+
+    def func_dimension_request_reply(self: OWNMessage) -> bool:
+        try:
+            self._parse_who()
+            self._parse_where()
+            self._parse_where_param()
+            self._parse_dimension()
+            self._parse_dimension_param()
+            self._parse_dimension_value()
+        except ValueError as e:
+            LOGGER.warning(self._group_dict)
+            LOGGER.exception(e)
+            return False
+
         self._family = "EVENT"
         self._message_type = "DIMENSION_REQUEST_REPLY"
-        self._who = int(self._match.group("who"))
-        self._what = None
-        self._what_param = None
-        self._where = self._match.group("where")
-        self._where_param = self._match.group("where_param").split("#")
-        del self._where_param[0]
-        self._dimension = int(self._match.group("dimension"))
-        self._dimension_param = self._match.group("dimension_param").split("#")
-        del self._dimension_param[0]
-        self._dimension_value = self._match.group("dimension_value").split("*")
-        del self._dimension_value[0]
 
-    _MESSAGE_TYPES: list[tuple[Pattern[str], Callable[[OWNMessage], None] ]] = [
-        ( _STATUS,                  func_status, ), 
-        ( _STATUS_REQUEST,          func_status_request, ),
-        ( _DIMENSION_WRITING,       func_dimension_writing, ),
-        ( _DIMENSION_REQUEST,       func_dimension_request, ),
-        ( _DIMENSION_REQUEST_REPLY, func_dimension_request_reply, ),
+        self._is_valid_message = True
+        return True
+
+    _MESSAGE_TYPES: list[tuple[Pattern[str], Callable[[OWNMessage], bool]]] = [
+        ( MSG_RE_STATUS,                  func_status,                  ), 
+        ( MSG_RE_STATUS_REQUEST,          func_status_request,          ),
+        ( MSG_RE_DIMENSION_WRITING,       func_dimension_writing,       ),
+        ( MSG_RE_DIMENSION_REQUEST,       func_dimension_request,       ),
+        ( MSG_RE_DIMENSION_REQUEST_REPLY, func_dimension_request_reply, ),
     ]
 
+    #==============================================================================================
+    #
+    #
+    #
+    #==============================================================================================
+
     def __init__(self: OWNMessage, data: str) -> None:
+        
         self._raw = data
+        self._match = None
+        self._group_dict = None
+
         self._human_readable_log = self._raw
-        self._family = ""
-        self._who = ""
-        self._where = ""
-        self._is_valid_message = False
+        
+        self._who = None
+        self._what = None
+        self._what_param = None
+        self._where = None
+        self._where_param = None
         self._dimension = None
         self._dimension_param = None
         self._dimension_value = None
+
+        self._family = ""
+        self._is_valid_message = False
 
         for _re, _func in OWNMessage._MESSAGE_TYPES:
             _m: Match[str] | None = _re.match(self._raw)
-            if _m is not None:
-                return _func(self)
+            if _m is not None and _func is not None:
+                self._match = _m
+                _: bool = _func(self)
 
     @classmethod
     def parse(cls, data: str) -> OWNMessage | None:
-        if (
-            cls._ACK.match(data)
-            or cls._NACK.match(data)
-            or cls._COMMAND_SESSION.match(data)
-            or cls._EVENT_SESSION.match(data)
-            or cls._NONCE.match(data)
-            or cls._SHA.match(data)
-        ):
-            from .own_signaling import OWNSignaling
-            return OWNSignaling(data)
-        elif cls._STATUS.match(data) or cls._DIMENSION_REQUEST_REPLY.match(data):
-            from .own_event import OWNEvent
+        LOGGER.debug(f"{cls.__name__}.parse('{data}')")
+        from .own_message_factory import message_factory
+        return message_factory(data)
+        # if (
+        #     cls._ACK.match(data)
+        #     or cls._NACK.match(data)
+        #     or cls._COMMAND_SESSION.match(data)
+        #     or cls._EVENT_SESSION.match(data)
+        #     or cls._NONCE.match(data)
+        #     or cls._SHA.match(data)
+        # ):
+        #     from .own_signaling import OWNSignaling
+        #     return OWNSignaling(data)
+        # elif cls._STATUS.match(data) or cls._DIMENSION_REQUEST_REPLY.match(data):
+        #     from .own_event import OWNEvent
 
-            return OWNEvent.parse(data)
-        elif (
-            cls._STATUS_REQUEST.match(data)
-            or cls._DIMENSION_REQUEST.match(data)
-            or cls._DIMENSION_WRITING.match(data)
-        ):
-            from .own_command import OWNCommand
-            return OWNCommand.parse(data)
-        else:
-            return None
+        #     return OWNEvent.parse(data)
+        # elif (
+        #     cls._STATUS_REQUEST.match(data)
+        #     or cls._DIMENSION_REQUEST.match(data)
+        #     or cls._DIMENSION_WRITING.match(data)
+        # ):
+        #     from .own_command import OWNCommand
+        #     return OWNCommand.parse(data)
+        # else:
+        #     return None
 
     @property
     def is_event(self) -> bool:

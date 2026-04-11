@@ -9,8 +9,8 @@ import logging
 
 
 from .own_gateway import OWNGateway
-from .message import OWNSignaling
 
+from .message.own_message_factory import message_factory
 
 
 class OWNSession:
@@ -40,6 +40,7 @@ class OWNSession:
         else:
             # obtain a default logger
             self._logger = logging.getLogger(__name__)
+            self._logger.critical(f"using default logger")
 
 
         # init them to None:
@@ -114,7 +115,7 @@ class OWNSession:
 
         return result
 
-    async def connect(self):
+    async def connect(self) -> dict[str, bool | str | None] | None:
         self._logger.debug("%s Opening %s session.", self._gateway.log_id, self._type)
 
         retry_count = 0
@@ -129,12 +130,16 @@ class OWNSession:
                         self._type.capitalize(),
                     )
                     return None
+                self._logger.critical(f"attempting connection")
                 (
                     self._stream_reader,
                     self._stream_writer,
                 ) = await asyncio.open_connection(
                     self._gateway.address, self._gateway.port
                 )
+                self._logger.critical(f"Connected - negociate passwords")
+                self._logger.critical(f"reader {self._stream_reader}")
+                self._logger.critical(f"writer {self._stream_writer}")
                 return await self._negotiate()
             except (ConnectionRefusedError, asyncio.IncompleteReadError):
                 self._logger.warning(
@@ -157,6 +162,8 @@ class OWNSession:
 
 
     async def _send(self: OWNSession, data: bytes | str) -> int:
+        self._logger.critical(f"sending data {data}")
+
         raw_data: bytes
         if type(data) is str:
             raw_data = data.encode()
@@ -174,14 +181,15 @@ class OWNSession:
         return -1
 
     async def _recv(self: OWNSession) -> str:
+        self._logger.critical("receiving data")
         if self._stream_reader:
             raw_data: bytes = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
             self._logger.debug(f"< {raw_data}")
             return raw_data.decode()
-        else:
-            self._logger.error(f"Unable to receive data, no self._stream_reader")
-            await asyncio.sleep(0)
-            return ''
+        
+        self._logger.error(f"Unable to receive data, no self._stream_reader")
+        await asyncio.sleep(0)
+        return ''
 
 
     async def close(self) -> None:
@@ -197,6 +205,8 @@ class OWNSession:
             )
 
     async def _negotiate(self) -> dict[str, bool | str | None]:
+        self._logger.critical("start of the negociation process")
+
         type_id = 0 if self._type == "command" else 1
         error = False
         error_message = None
@@ -208,7 +218,7 @@ class OWNSession:
         await self._send(f"*99*{type_id}##")
 
         msg_str: str = await self._recv()
-        resulting_message = OWNSignaling(msg_str)
+        resulting_message = message_factory(msg_str)
         # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
 
         if resulting_message.is_nack():
@@ -383,7 +393,9 @@ class OWNSession:
                 resulting_message,
             )
 
-        return {"Success": not error, "Message": error_message}
+        return_data = {"Success": not error, "Message": error_message}
+        self._logger.critical(f"Connection success {return_data}")
+        return return_data
 
     def _get_own_password(self, password, nonce, test=False):
         start = True

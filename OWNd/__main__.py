@@ -4,9 +4,12 @@
 import argparse
 import asyncio
 import logging
+from typing import TYPE_CHECKING
 from re import M
 
-from .message import OWNMessage
+
+if TYPE_CHECKING:
+    from .message.own_message import OWNMessage
 
 from .own_gateway import OWNGateway
 from .own_event_session import OWNEventSession
@@ -62,7 +65,7 @@ async def main(arguments: dict, connection: OWNEventSession) -> None:
     while True:
         message = await connection.get_next()
         if message:
-            logger.debug("Received: %s", message)
+            # logger.debug("Received: %s", message)
             if isinstance(message, OWNMessage) and message.is_event:
                 logger.info(message.human_readable_log)
 
@@ -134,6 +137,7 @@ if __name__ == "__main__":
     try:
         loop = asyncio.get_event_loop()
     except RuntimeError:
+        _logger.critical(f"creating new event loop")
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
 
