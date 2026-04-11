@@ -6,9 +6,10 @@ import asyncio
 import logging
 from re import M
 
-from ._message import OWNMessage
+from .message import OWNMessage
 
-from .connection import OWNEventSession, OWNGateway
+from .own_gateway import OWNGateway
+from .own_event_session import OWNEventSession
 
 
 async def main(arguments: dict, connection: OWNEventSession) -> None:

@@ -6,158 +6,11 @@ import hashlib
 import string
 import random
 import logging
-from typing import Union
-from urllib.parse import urlparse
-
-from .discovery import find_gateways, get_gateway, get_port
-from .message import OWNMessage, OWNSignaling
 
 
-class OWNGateway:
-    def __init__(self, discovery_info: dict):
-        # Attributes potentially provided by user
-        self.address = (
-            discovery_info["address"] if "address" in discovery_info else None
-        )
-        self._password = (
-            discovery_info["password"] if "password" in discovery_info else None
-        )
-        # Attributes retrieved from SSDP discovery
-        self.ssdp_location = (
-            discovery_info["ssdp_location"]
-            if "ssdp_location" in discovery_info
-            else None
-        )
-        self.ssdp_st = (
-            discovery_info["ssdp_st"] if "ssdp_st" in discovery_info else None
-        )
-        # Attributes retrieved from UPnP device description
-        self.device_type = (
-            discovery_info["deviceType"] if "deviceType" in discovery_info else None
-        )
-        self.friendly_name = (
-            discovery_info["friendlyName"] if "friendlyName" in discovery_info else None
-        )
-        self.manufacturer = (
-            discovery_info["manufacturer"]
-            if "manufacturer" in discovery_info
-            else "BTicino S.p.A."
-        )
-        self.manufacturer_url = (
-            discovery_info["manufacturerURL"]
-            if "manufacturerURL" in discovery_info
-            else None
-        )
-        self.model_name = (
-            discovery_info["modelName"]
-            if "modelName" in discovery_info
-            else "Unknown model"
-        )
-        self.model_number = (
-            discovery_info["modelNumber"] if "modelNumber" in discovery_info else None
-        )
-        # self.presentationURL = (
-        #     discovery_info["presentationURL"]
-        #     if "presentationURL" in discovery_info
-        #     else None
-        # )
-        self.serial_number = (
-            discovery_info["serialNumber"] if "serialNumber" in discovery_info else None
-        )
-        self.udn = discovery_info["UDN"] if "UDN" in discovery_info else None
-        # Attributes retrieved from SOAP service control
-        self.port = discovery_info["port"] if "port" in discovery_info else None
+from .own_gateway import OWNGateway
+from .message import OWNSignaling
 
-        self._log_id = f"[{self.model_name} gateway - {self.host}]"
-
-    @property
-    def unique_id(self) -> str:
-        return self.serial_number
-
-    @unique_id.setter
-    def unique_id(self, unique_id: str) -> None:
-        self.serial_number = unique_id
-
-    @property
-    def host(self) -> str:
-        return self.address
-
-    @host.setter
-    def host(self, host: str) -> None:
-        self.address = host
-
-    @property
-    def firmware(self) -> str:
-        return self.model_number
-
-    @firmware.setter
-    def firmware(self, firmware: str) -> None:
-        self.model_number = firmware
-
-    @property
-    def serial(self) -> str:
-        return self.serial_number
-
-    @serial.setter
-    def serial(self, serial: str) -> None:
-        self.serial_number = serial
-
-    @property
-    def password(self) -> str:
-        return self._password
-
-    @password.setter
-    def password(self, password: str) -> None:
-        self._password = password
-
-    @property
-    def log_id(self) -> str:
-        return self._log_id
-
-    @log_id.setter
-    def log_id(self, id: str) -> None:
-        self._log_id = id
-
-    @classmethod
-    async def get_first_available_gateway(cls, password: str = None):
-        local_gateways = await find_gateways()
-        local_gateways[0]["password"] = password
-        return cls(local_gateways[0])
-
-    @classmethod
-    async def find_from_address(cls, address: str):
-        if address is not None:
-            return cls(await get_gateway(address))
-        else:
-            return await cls.get_first_available_gateway()
-
-    @classmethod
-    async def build_from_discovery_info(cls, discovery_info: dict):
-        if (
-            ("address" not in discovery_info or discovery_info["address"] is None)
-            and "ssdp_location" in discovery_info
-            and discovery_info["ssdp_location"] is not None
-        ):
-            discovery_info["address"] = urlparse(
-                discovery_info["ssdp_location"]
-            ).hostname
-
-        if "port" in discovery_info and discovery_info["port"] is None:
-            if (
-                "ssdp_location" in discovery_info
-                and discovery_info["ssdp_location"] is not None
-            ):
-                discovery_info["port"] = await get_port(discovery_info["ssdp_location"])
-            elif "address" in discovery_info and discovery_info["address"] is not None:
-                return await cls.find_from_address(discovery_info["address"])
-            else:
-                return await cls.get_first_available_gateway(
-                    password=discovery_info["password"]
-                    if "password" in discovery_info
-                    else None
-                )
-
-        return cls(discovery_info)
 
 
 class OWNSession:
@@ -169,17 +22,15 @@ class OWNSession:
     _stream_reader: asyncio.StreamReader | None
     _stream_writer: asyncio.StreamWriter | None
 
-    def __init__(
-        self,
-        gateway: OWNGateway | None = None,
-        connection_type: str = "test",
-        logger: logging.Logger | None = None,
-    ):
+    def __init__(self: OWNSession, 
+                 gateway: OWNGateway,
+                 connection_type: str = "test",
+                 logger: logging.Logger | None = None) -> None:
         """Initialize the class
         Arguments:
         gateway: OpenWebNet gateway instance
-        connection_type: used when logging to identify this session
-        logger: instance of logging
+        connection_type: used when logging to identify this session - defaults to 'test'
+        logger: instance of logging - one will be provided if missing
         """
 
         self._gateway = gateway
@@ -228,35 +79,25 @@ class OWNSession:
         self._type = connection_type.lower()
 
     @classmethod
-    async def test_gateway(cls, gateway: OWNGateway) -> dict:
+    async def test_gateway(cls, gateway: OWNGateway) -> dict[str, bool | str | None] | None:
         connection = cls(gateway)
         return await connection.test_connection()
 
-    async def test_connection(self) -> dict:
+    async def test_connection(self) -> dict[str, bool | str | None] | None:
         retry_count = 0
         retry_timer = 1
 
         while True:
             try:
                 if retry_count > 2:
-                    self._logger.error(
-                        "%s Test session connection still refused after 3 attempts.",
-                        self._gateway.log_id,
-                    )
+                    self._logger.error(f"{self._gateway.log_id} Test session connection still refused after 3 attempts.")
                     return None
-                (
-                    self._stream_reader,
-                    self._stream_writer,
-                ) = await asyncio.open_connection(
-                    self._gateway.address, self._gateway.port
+                (self._stream_reader, self._stream_writer,) = (
+                    await asyncio.open_connection(self._gateway.address, self._gateway.port)
                 )
                 break
             except ConnectionRefusedError:
-                self._logger.warning(
-                    "%s Test session connection refused, retrying in %ss.",
-                    self._gateway.log_id,
-                    retry_timer,
-                )
+                self._logger.warning(f"{self._gateway.log_id} Test session connection refused, retrying in {retry_timer}s.")
                 await asyncio.sleep(retry_timer)
                 retry_count += 1
                 retry_timer *= 2
@@ -267,11 +108,7 @@ class OWNSession:
         except ConnectionResetError:
             error = True
             error_message = "password_retry"
-            self._logger.error(
-                "%s Negotiation reset while opening %s session. Wait 60 seconds before retrying.",
-                self._gateway.log_id,
-                self._type,
-            )
+            self._logger.error(f"{self._gateway.log_id} Negotiation reset while opening {self._type} session. Wait 60 seconds before retrying.")
 
             return {"Success": not error, "Message": error_message}
 
@@ -669,103 +506,4 @@ class OWNSession:
         return int_string
 
 
-class OWNEventSession(OWNSession):
-    def __init__(self, gateway: OWNGateway = None, logger: logging.Logger = None):
-        super().__init__(gateway=gateway, connection_type="event", logger=logger)
 
-    @classmethod
-    async def connect_to_gateway(cls, gateway: OWNGateway):
-        connection = cls(gateway)
-        await connection.connect()
-
-    async def get_next(self) -> Union[OWNMessage, str, None]:
-        """Acts as an entry point to read messages on the event bus.
-        It will read one frame and return it as an OWNMessage object"""
-        try:
-            data = await self._recv()
-            _decoded_data = data.decode()
-            _message = OWNMessage.parse(_decoded_data)
-            return _message if _message else _decoded_data
-        except asyncio.IncompleteReadError:
-            self._logger.warning(
-                "%s Connection interrupted, reconnecting...", self._gateway.log_id
-            )
-            await self.connect()
-            return None
-        except AttributeError:
-            self._logger.exception(
-                "%s Received data could not be parsed into a message:",
-                self._gateway.log_id,
-            )
-            return None
-        except ConnectionError:
-            self._logger.exception("%s Connection error:", self._gateway.log_id)
-            return None
-        except Exception:  # pylint: disable=broad-except
-            self._logger.exception("%s Event session crashed.", self._gateway.log_id)
-            return None
-
-
-class OWNCommandSession(OWNSession):
-    def __init__(self, gateway: OWNGateway = None, logger: logging.Logger = None):
-        super().__init__(gateway=gateway, connection_type="command", logger=logger)
-
-    @classmethod
-    async def send_to_gateway(cls, message: str, gateway: OWNGateway):
-        connection = cls(gateway)
-        await connection.connect()
-        await connection.send(message)
-
-    @classmethod
-    async def connect_to_gateway(cls, gateway: OWNGateway):
-        connection = cls(gateway)
-        await connection.connect()
-
-    async def send(self, message, is_status_request: bool = False, attempt: int = 1):
-        """Send the attached message on an existing 'command' connection,
-        actively reconnecting it if it had been reset."""
-
-        try:
-
-            self._stream_writer.write(str(message).encode())
-            await self._stream_writer.drain()
-            raw_response = await self._recv()
-            resulting_message = OWNMessage.parse(raw_response.decode())
-
-            while not isinstance(resulting_message, OWNSignaling):
-                self._logger.debug(
-                    "%s Message `%s` received response `%s`.",
-                    self._gateway.log_id,
-                    message,
-                    resulting_message,
-                )
-                raw_response = await self._recv()
-                resulting_message = OWNMessage.parse(raw_response.decode())
-
-            if resulting_message.is_nack():
-                if attempt <= 2:
-                    self._logger.error(
-                        "%s Could not send message `%s`. Retrying (%d)...", self._gateway.log_id, message,
-                        attempt
-                    )
-                    return await self.send(message, is_status_request, attempt + 1)
-                else:
-                    self._logger.error(
-                        "%s Could not send message `%s`. No more retries.", self._gateway.log_id, message
-                    )
-            elif resulting_message.is_ack():
-                log_message = "%s Message `%s` was successfully sent."
-                if not is_status_request:
-                    self._logger.info(log_message, self._gateway.log_id, message)
-                else:
-                    self._logger.debug(log_message, self._gateway.log_id, message)
-                    
-        except (ConnectionResetError, asyncio.IncompleteReadError):
-            self._logger.debug(
-                "%s Command session connection reset, retrying...", self._gateway.log_id
-            )
-            await self.connect()
-            await self.send(message=message, is_status_request=is_status_request)
-        except Exception:  # pylint: disable=broad-except
-            self._logger.exception("%s Command session crashed.", self._gateway.log_id)
-            return None

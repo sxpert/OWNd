@@ -1,14 +1,5 @@
-"""This module contains OpenWebNet messages definition"""  # pylint: disable=too-many-lines
-
-from __future__ import annotations
-
-import datetime
-import re
-
-from dateutil.relativedelta import relativedelta
-import pytz
-
-from .message import OWNMessage
+# some unknown constants...
+# will have to see if they're used anywhere
 
 MESSAGE_TYPE_ACTIVE_POWER = "active_power"
 MESSAGE_TYPE_ENERGY_TOTALIZER = "energy_totalizer"

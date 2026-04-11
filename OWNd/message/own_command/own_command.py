@@ -10,7 +10,7 @@ class OWNCommand(OWNMessage):
     """
 
     @classmethod
-    def parse(cls, data) -> Optional[OWNCommand]:
+    def parse(cls, data: str) -> OWNCommand | None:
         from .own_lighting_command import OWNLightingCommand
         from .own_automation_command import OWNAutomationCommand
         from .own_heating_command import OWNHeatingCommand

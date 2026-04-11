@@ -93,6 +93,23 @@ class OWNMessage:
 
     def func_dimension_writing(self: OWNMessage) -> None:
         self._is_valid_message = True
+        self._match = self._DIMENSION_WRITING.match(self._raw)
+        self._family = "COMMAND"
+        self._message_type = "DIMENSION_WRITING"
+        self._who = int(self._match.group("who"))
+        self._what = None
+        self._what_param = None
+        self._where = self._match.group("where")
+        self._where_param = self._match.group("where_param").split("#")
+        del self._where_param[0]
+        self._dimension = int(self._match.group("dimension"))
+        self._dimension_param = self._match.group("dimension_param").split("#")
+        del self._dimension_param[0]
+        self._dimension_value = self._match.group("dimension_value").split("*")
+        del self._dimension_value[0]
+
+    def func_dimension_request(self: OWNMessage) -> None:
+        self._is_valid_message = True
         self._match = self._DIMENSION_REQUEST.match(self._raw)
         self._family = "REQUEST"
         self._message_type = "DIMENSION_REQUEST"
@@ -106,28 +123,11 @@ class OWNMessage:
         self._dimension_param = None
         self._dimension_value = None
 
-    def func_dimension_request(self: OWNMessage) -> None:
+    def func_dimension_request_reply(self: OWNMessage) -> None:
         self._is_valid_message = True
         self._match = self._DIMENSION_REQUEST_REPLY.match(self._raw)
         self._family = "EVENT"
         self._message_type = "DIMENSION_REQUEST_REPLY"
-        self._who = int(self._match.group("who"))
-        self._what = None
-        self._what_param = None
-        self._where = self._match.group("where")
-        self._where_param = self._match.group("where_param").split("#")
-        del self._where_param[0]
-        self._dimension = int(self._match.group("dimension"))
-        self._dimension_param = self._match.group("dimension_param").split("#")
-        del self._dimension_param[0]
-        self._dimension_value = self._match.group("dimension_value").split("*")
-        del self._dimension_value[0]
-
-    def func_dimension_request_reply(self: OWNMessage) -> None:
-        self._is_valid_message = True
-        self._match = self._DIMENSION_WRITING.match(self._raw)
-        self._family = "COMMAND"
-        self._message_type = "DIMENSION_WRITING"
         self._who = int(self._match.group("who"))
         self._what = None
         self._what_param = None
@@ -165,7 +165,7 @@ class OWNMessage:
                 return _func(self)
 
     @classmethod
-    def parse(cls, data) -> Optional[OWNMessage]:
+    def parse(cls, data: str) -> OWNMessage | None:
         if (
             cls._ACK.match(data)
             or cls._NACK.match(data)
