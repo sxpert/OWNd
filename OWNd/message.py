@@ -1982,8 +1982,22 @@ class OWNGatewayCommand(OWNCommand):
             )
 
     @classmethod
-    def set_datetime_to_now(cls, time_zone: str):
+    def get_timezone_info(cls, time_zone: str) -> tzinfo:
+        """obtain timezone info"""
         timezone = pytz.timezone(time_zone)
+        return timezone
+
+    @classmethod
+    def _get_timezone(cls, time_zone: str | tzinfo) -> tzinfo:
+        if type(time_zone) is str:
+            return cls.get_timezone_info(time_zone)
+        return time_zone
+
+    @classmethod
+    def set_datetime_to_now(cls, time_zone: str | tzinfo):
+        """this call is blocking
+        use hass.async_add_executor_job"""
+        timezone = cls._get_timezone(time_zone)
         now = timezone.localize(datetime.datetime.now())
         timezone_offset = (
             f"0{now.strftime('%z')[1:3]}"
@@ -1997,16 +2011,16 @@ class OWNGatewayCommand(OWNCommand):
         return message
 
     @classmethod
-    def set_date_to_today(cls, time_zone: str):
-        timezone = pytz.timezone(time_zone)
+    def set_date_to_today(cls, time_zone: str | tzinfo):
+        timezone = cls._get_timezone(time_zone)
         now = timezone.localize(datetime.datetime.now())
         message = cls(f"*#13**#1*0{now.strftime('%w*%d*%m*%Y##')}")
         message._human_readable_log = f"Setting gateway date to: {message._date}."
         return message
 
     @classmethod
-    def set_time_to_now(cls, time_zone: str):
-        timezone = pytz.timezone(time_zone)
+    def set_time_to_now(cls, time_zone: str | tzinfo):
+        timezone = cls._get_timezone(time_zone)
         now = timezone.localize(datetime.datetime.now())
         timezone_offset = (
             f"0{now.strftime('%z')[1:3]}"
