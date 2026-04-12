@@ -296,7 +296,7 @@ class OWNSession:
                         await self._send(hashed_password)
                         try:
                             msg_str = await asyncio.wait_for(self._recv(), timeout=5)
-                            resulting_message = OWNSignaling(msg_str)
+                            resulting_message = message_factory(msg_str)
                             if resulting_message.is_nack():
                                 error = True
                                 error_message = "password_error"
@@ -363,7 +363,8 @@ class OWNSession:
                     )
                     await self._send(hashed_password)
                     msg_str = await self._recv()
-                    resulting_message = OWNSignaling(msg_str)
+                    resulting_message = message_factory(msg_str)
+                    #resulting_message = OWNSignaling(msg_str)
                     # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
                     if resulting_message.is_nack():
                         error = True
