@@ -1,14 +1,20 @@
 from __future__ import annotations
+from __future__ import annotations
+
+from logging import Logger, getLogger
+logger: Logger = getLogger(__name__)
 
 import datetime
+from re import Match
 
 from .own_command import OWNCommand
+
 
 class OWNGatewayCommand(OWNCommand):
     WHO = 13
 
-    def __init__(self, data):
-        super().__init__(data)
+    def __init__(self: OWNGatewayCommand, data: str, match: Match[str] | None = None) -> None:
+        super().__init__(data, match)
 
         self._year = None
         self._month = None
