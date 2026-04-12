@@ -26,13 +26,11 @@ from .own_message_regexp import (
 #
 #==================================================================================================
 
+from .own_message import OWNMessage
 from .own_signaling import OWNSignaling
-from .own_event import OWNEvent
+from .own_event import own_event_factory
 from .own_command import OWNCommand
 
-from typing import TYPE_CHECKING
-if TYPE_CHECKING:
-    from .own_message import OWNMessage
 
 _MESSAGE_TYPES: list[
                         tuple[ 
@@ -45,11 +43,11 @@ _MESSAGE_TYPES: list[
     ( MSG_RE_COMMAND_SESSION,         OWNSignaling.own_sig_command_session, ),
     ( MSG_RE_EVENT_SESSION,           OWNSignaling.own_sig_event_session,   ),
     ( MSG_RE_NONCE,                   OWNSignaling.own_sig_nonce,           ),
-    ( MSG_RE_SHA,                     OWNSignaling, ),
-    ( MSG_RE_STATUS,                  OWNEvent,     ),
+    ( MSG_RE_SHA,                     OWNSignaling.own_sig_sha,             ),
+    ( MSG_RE_STATUS,                  own_event_factory,                    ),
     ( MSG_RE_STATUS_REQUEST,          OWNCommand,   ),
     ( MSG_RE_DIMENSION_WRITING,       OWNCommand,   ),
-    ( MSG_RE_DIMENSION_REQUEST,       OWNEvent,     ),
+    ( MSG_RE_DIMENSION_REQUEST,       own_event_factory,                    ),
     ( MSG_RE_DIMENSION_REQUEST_REPLY, OWNCommand,   ),
 ]
 
@@ -60,11 +58,13 @@ _MESSAGE_TYPES: list[
 #==================================================================================================
 
 def message_factory(data: str) -> OWNMessage | None:
-    logger.warning(f"message_factory('{data}')")
+    # logger.debug(f"message_factory('{data}')")
     for _re, _call in _MESSAGE_TYPES:
         _m: Match[str] | None = _re.match(data)
         if _m is not None:
-            return _call(data, _m)
+            _msg: OWNMessage =  _call(data, _m)
+            # logger.debug(f"   @ {_msg}")
+            return _msg
     return None
 
     # if (

@@ -6,6 +6,7 @@ logger: Logger = getLogger(__name__)
 from re import Match
 
 from .own_message import OWNMessage
+from .own_exceptions import InvalidSHAVersion
 
 class OWNSignaling(OWNMessage):
     """
@@ -63,13 +64,15 @@ class OWNSignaling(OWNMessage):
     def own_sig_sha(cls: type[OWNSignaling], data: str, match: Match[str]) -> OWNSignaling:
         _os: OWNSignaling = cls._create(data, "NONCE", "", match)
         if _os._group_dict:
-            logger.info(f"sha {_os._group_dict}")
+            _os._sha_version = _os._group_dict['sha_type']
+            if _os._sha_version == '1':
+                _os._type = 'SHA-1'
+            elif _os._sha_version == '2':
+                _os._type = 'SHA-256'
+            else:
+                raise InvalidSHAVersion(f"UNSUPPORTED SHA VERSION '{_os._sha_version}'")
+            _os._human_readable_log = f"{_os._type} challenge received."
         return _os
-        # if self._SHA.match(self._raw):
-        #     self._match = self._SHA.match(self._raw)
-        #     self._family = "SIGNALING"
-        #     self._type = f"SHA{'-1' if self._match.group(1) == '1' else '-256'}"
-        #     self._human_readable_log = f"SHA{'-1' if self._match.group(1) == '1' else '-256'} challenge received."  # pylint: disable=line-too-long
 
     @classmethod
     def own_sig_command_session(cls: type[OWNSignaling], data: str, match: Match[str]) -> OWNSignaling:
@@ -113,16 +116,8 @@ class OWNSignaling(OWNMessage):
     def nonce(self: OWNSignaling) -> str | None:
         """Return the authentication nonce IF the message is a nonce message"""
         return self._nonce
-        if self.is_nonce:  # pylint: disable=using-constant-test
-            return self._match.group(1)
-        else:
-            return None
 
     @property
     def sha_version(self: OWNSignaling) -> str | None:
         """Return the authentication SHA version IF the message is a SHA challenge message"""
         return self._sha_version
-        # if self.is_sha:  # pylint: disable=using-constant-test
-        #     return self._match.group(1)
-        # else:
-        #     return None

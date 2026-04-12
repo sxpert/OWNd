@@ -1,9 +1,10 @@
 from .own_event import OWNEvent
 
+from re import Match
 
 class OWNLightingEvent(OWNEvent):
-    def __init__(self, data: str) -> None:
-        super().__init__(data)
+    def __init__(self, data: str, match: Match[str] | None = None) -> None:
+        super().__init__(data, match)
 
         self._type = None
         self._state = None

@@ -4,15 +4,19 @@
 import argparse
 import asyncio
 import logging
-from typing import TYPE_CHECKING
-from re import M
 
-
-if TYPE_CHECKING:
-    from .message.own_message import OWNMessage
+from .message.own_message_factory import message_factory
 
 from .own_gateway import OWNGateway
 from .own_event_session import OWNEventSession
+
+class DummyLogger (logging.Logger):
+    def __init__(self: DummyLogger, name: str = '', level: int = 0) -> None:
+        pass
+    def info(self: DummyLogger, msg: object, *args: object, **kwargs: object) -> None:
+        pass
+    def debug(self: DummyLogger, msg: object, *args: object, **kwargs: object) -> None:
+        pass
 
 
 async def main(arguments: dict, connection: OWNEventSession) -> None:
@@ -41,7 +45,7 @@ async def main(arguments: dict, connection: OWNEventSession) -> None:
     logger = (
         arguments["logger"]
         if "logger" in arguments and isinstance(arguments["logger"], logging.Logger)
-        else None
+        else DummyLogger()
     )
 
     logger.info("Starting discovery of a supported gateway via SSDP")
@@ -55,20 +59,39 @@ async def main(arguments: dict, connection: OWNEventSession) -> None:
     )
     connection.gateway = gateway
 
-    if logger is not None:
-        connection.logger = logger
+    connection.logger = logger
 
     logger.info("Starting connection to the discovered gateway")
     await connection.connect()
 
     logger.info("Now waiting for events from the gateway (e.g. a cover opening/closing)")
     while True:
-        message = await connection.get_next()
-        if message:
-            # logger.debug("Received: %s", message)
-            if isinstance(message, OWNMessage) and message.is_event:
-                logger.info(message.human_readable_log)
+        try:
+            logger.debug("wait for message")
+            msg_str: str = await connection.get_next()
+        except Exception as e:
+            logger.exception(e)
+            continue
 
+        try:
+            message = message_factory(msg_str)
+        except Exception as e:
+            logger.exception(e)
+            continue
+        
+        logger.debug(f"main: recv < {message.__class__.__name__} {message} >")
+
+        if message is None:
+            continue
+
+        try:
+            from .message.own_event.own_event import OWNEvent
+            if  isinstance(message, OWNEvent) and message.is_event:
+                logger.info(f"{message.human_readable_log}")
+            else:
+                logger.info(f"{message.__class__.__name__}({message})")
+        except Exception as e:
+            logger.exception(e)
 
 if __name__ == "__main__":
 

@@ -1,17 +1,15 @@
 from __future__ import annotations
 
-from asyncio import IncompleteReadError
-import logging
-from typing import TYPE_CHECKING
+from logging import Logger, getLogger
+logger: Logger = getLogger(__name__)
+
+from asyncio import sleep, IncompleteReadError
 
 from .own_gateway import OWNGateway
 from .own_session import OWNSession
 
-if TYPE_CHECKING:
-    from .message import OWNMessage
-
 class OWNEventSession(OWNSession):
-    def __init__(self, gateway: OWNGateway, logger: logging.Logger | None = None) -> None:
+    def __init__(self, gateway: OWNGateway, logger: Logger | None = None) -> None:
         super().__init__(gateway=gateway, connection_type="event", logger=logger)
 
     @classmethod
@@ -29,16 +27,23 @@ class OWNEventSession(OWNSession):
         await connection.connect()
         return connection
 
-    async def get_next(self) -> OWNMessage | str | None:
+    async def _get_next(self: OWNEventSession) -> str:
+        msg_str: str = await self._recv()
+        return msg_str
+       
+    async def get_next(self) -> str | None:
         """
         Acts as an entry point to read messages on the event bus.
         It will read one frame and return it as an OWNMessage object
         """
-        from .message import OWNMessage
         try:
         
+            return await self._get_next()
             msg_str: str = await self._recv()
-            _message: OWNMessage | None = OWNMessage.parse(msg_str)
+            logger.critical(f"OWNEventSession received message '{msg_str}' - calling OWNMessage.parse")
+            # _message: OWNMessage | None = OWNMessage.parse(msg_str)
+            _message: object = message_factory(msg_str)
+            logger.critical(f"OWNMessage.parse returned {_message.__class__.__name__} {_message}")
             return _message if _message else msg_str
         
         except IncompleteReadError:
@@ -52,10 +57,14 @@ class OWNEventSession(OWNSession):
                 "%s Received data could not be parsed into a message:",
                 self._gateway.log_id,
             )
+            await sleep(0)
             return None
         except ConnectionError:
             self._logger.exception("%s Connection error:", self._gateway.log_id)
+            await sleep(0)
             return None
-        except Exception:  
+        except Exception as e:
+            self._logger.exception(e)  
             self._logger.exception("%s Event session crashed.", self._gateway.log_id)
+            await sleep(0)
             return None

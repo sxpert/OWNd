@@ -31,6 +31,7 @@ class OWNMessage:
     _what: str | int | None
     _what_param: list[str] | None
     _where: str | None
+    WHERE_AREAS: list[str] = [ '00', '1', '2', '3', '4', '5', '6', '7', '8', '9', '100' ]
     _where_param: list[str] | None
     _dimension: int | None
     _dimension_param: list[str] | None
@@ -231,10 +232,10 @@ class OWNMessage:
     #
     #==============================================================================================
 
-    def __init__(self: OWNMessage, data: str) -> None:
+    def __init__(self: OWNMessage, data: str, match: Match[str] | None = None) -> None:
         
         self._raw = data
-        self._match = None
+        self._match = match
         self._group_dict = None
 
         self._human_readable_log = self._raw
@@ -257,185 +258,176 @@ class OWNMessage:
                 self._match = _m
                 _: bool = _func(self)
 
-    @classmethod
-    def parse(cls, data: str) -> OWNMessage | None:
-        LOGGER.debug(f"{cls.__name__}.parse('{data}')")
-        from .own_message_factory import message_factory
-        return message_factory(data)
-        # if (
-        #     cls._ACK.match(data)
-        #     or cls._NACK.match(data)
-        #     or cls._COMMAND_SESSION.match(data)
-        #     or cls._EVENT_SESSION.match(data)
-        #     or cls._NONCE.match(data)
-        #     or cls._SHA.match(data)
-        # ):
-        #     from .own_signaling import OWNSignaling
-        #     return OWNSignaling(data)
-        # elif cls._STATUS.match(data) or cls._DIMENSION_REQUEST_REPLY.match(data):
-        #     from .own_event import OWNEvent
-
-        #     return OWNEvent.parse(data)
-        # elif (
-        #     cls._STATUS_REQUEST.match(data)
-        #     or cls._DIMENSION_REQUEST.match(data)
-        #     or cls._DIMENSION_WRITING.match(data)
-        # ):
-        #     from .own_command import OWNCommand
-        #     return OWNCommand.parse(data)
-        # else:
-        #     return None
-
     @property
-    def is_event(self) -> bool:
+    def is_event(self: OWNMessage) -> bool:
         return self._family == "EVENT"
 
     @property
-    def is_command(self) -> bool:
+    def is_command(self: OWNMessage) -> bool:
         return self._family == "COMMAND"
 
     @property
-    def is_request(self) -> bool:
+    def is_request(self: OWNMessage) -> bool:
         return self._family == "REQUEST"
 
     @property
-    def is_translation(self) -> bool:
+    def is_translation(self: OWNMessage) -> bool:
         return self._family == "COMMAND_TRANSLATION"
 
     @property
-    def is_valid(self) -> bool:
+    def is_valid(self: OWNMessage) -> bool:
         return self._is_valid_message
 
     @property
-    def who(self) -> int:
+    def who(self: OWNMessage) -> int:
         """The 'who' ID of the subject of this message"""
-        return self._who
+        if self._who:
+            return self._who
+        raise ValueError(f"WHO should not be None - {self._raw} - {self._group_dict}")
 
     @property
-    def where(self) -> str:
+    def where(self: OWNMessage) -> str:
         """The 'where' ID of the subject of this message"""
-        return self._where  # [1:] if self._where.startswith('#') else self._where
+        if self._where:
+            return self._where  # [1:] if self._where.startswith('#') else self._where
+        raise ValueError(f"WHERE should not be None - {self._raw} - {self._group_dict}")
 
     @property
-    def interface(self) -> str:
+    def interface(self: OWNMessage) -> str | None:
         """The 'where' parameter corresponding to the bus interface of the subject of this message"""
-        return (
-            self._where_param[1]
-            if self._who in [1, 2, 15]
-            and len(self._where_param) > 0
-            and self._where_param[0] == "4"
-            else None
-        )
+        if ( (self._who in [1, 2, 15]) and
+             (self._where_param is list) and
+             (len(self._where_param) > 0) and
+             (self._where_param[0] == "4") ):
+            return self._where_param[1]
 
     @property
-    def dimension(self) -> str:
+    def dimension(self: OWNMessage) -> int:
         """The 'where' ID of the subject of this message"""
-        return self._dimension
+        if self._dimension:
+            return self._dimension
+        raise ValueError(f"DIMENSION should not be None - {self._raw} - {self._group_dict}")
 
     @property
-    def entity(self) -> str:
+    def entity(self: OWNMessage) -> str:
         """The ID of the subject of this message"""
         return self.unique_id
 
     @property
-    def unique_id(self) -> str:
+    def unique_id(self: OWNMessage) -> str:
         """The ID of the subject of this message"""
-        return (
-            f"{self.who}-{self.where}#4#{self.interface}"
-            if self.interface is not None
-            else f"{self.who}-{self.where}"
-        )
+        if self.interface is not None:
+            return f"{self.who}-{self.where}#4#{self.interface}"
+        else:
+            return f"{self.who}-{self.where}"
 
     @property
-    def event_content(self) -> dict:
-        _event = {
+    def event_content(self: OWNMessage) -> dict[str, int | str | list[str]]:
+        
+        if self._who is None:
+            raise RuntimeError(f"WHO is None - {self._raw} - {self._group_dict}")
+        
+        _event: dict[str, int | str | list[str]] = {
             "message": self._raw,
             "family": self._family.replace("_", " ").capitalize(),
             "type": self._message_type.replace("_", " ").capitalize(),
             "who": self._who,
         }
+
         if self._where:
             _event.update({"where": self._where})
+        
         if self.interface:
             _event.update({"interface": self.interface})
             if self._where_param and len(self._where_param) > 2:
                 _event.update({"where parameters": self._where_param[2:]})
         elif self._where_param:
             _event.update({"where parameters": self._where_param})
+        
         if self._what:
             _event.update({"what": self._what})
+        
         if self._what_param:
             _event.update({"what parameters": self._what_param})
+        
         if self._dimension:
             _event.update({"dimension": self._dimension})
+        
         if self._dimension_param:
             _event.update({"dimension parameters": self._dimension_param})
+        
         if self._dimension_value:
             _event.update({"dimension values": self._dimension_value})
 
         return _event
 
     @property
-    def human_readable_log(self) -> str:
+    def human_readable_log(self: OWNMessage) -> str:
         """A human readable log of the event"""
         return self._human_readable_log
 
     @property
-    def _interface_log_text(self) -> str:
+    def _interface_log_text(self: OWNMessage) -> str:
         return f" on interface {self.interface}" if self.interface is not None else ""
 
     @property
-    def is_general(self) -> bool:
-        if self.who == 1 or self.who == 2:
-            if self._where == "0":
-                return True
-        else:
-            return False
+    def is_general(self: OWNMessage) -> bool:
+        return (self._who in [1, 2]) and (self._where == '0')
+        # if self.who == 1 or self.who == 2:
+        #     if self._where == "0":
+        #         return True
+        # else:
+        #     return False
 
     @property
     def is_group(self) -> bool:
-        if self.who == 1 or self.who == 2:
-            if self._where.startswith("#"):
-                return True
-            else:
-                return False
-        else:
-            return False
+        return (self._who in [1, 2]) and (self._where is not None) and (self._where.startswith('#'))
+        # if self.who == 1 or self.who == 2:
+        #     if self._where.startswith("#"):
+        #         return True
+        #     else:
+        #         return False
+        # else:
+        #     return False
 
     @property
     def is_area(self) -> bool:
-        if self.who == 1 or self.who == 2:
-            try:
-                if (
-                    self._where == "00"
-                    or self._where == "100"
-                    or (
-                        len(self._where) == 1
-                        and int(self._where) > 0
-                        and int(self._where) < 10
-                    )
-                ):
-                    return True
-                else:
-                    return False
-            except ValueError:
-                return False
-        else:
-            return False
+        return (self._who in [1, 2]) and (self._where is not None) and self._where in self.WHERE_AREAS
+
+        # if self.who == 1 or self.who == 2:
+        #     try:
+        #         if (
+        #             self._where == "00"
+        #             or self._where == "100"
+        #             or (
+        #                 len(self._where) == 1
+        #                 and int(self._where) > 0
+        #                 and int(self._where) < 10
+        #             )
+        #         ):
+        #             return True
+        #         else:
+        #             return False
+        #     except ValueError:
+        #         return False
+        # else:
+        #     return False
 
     @property
     def group(self) -> int:
-        if self.is_group:
+        if self.is_group and (self._where is not None):
             return int(self._where[1:])
-        else:
-            return None
+        raise ValueError(f"WHERE is not a group {self._where} - use is_group to check first")
 
     @property
     def area(self) -> int:
-        if self.is_area:
-            return 10 if self._where == "100" else int(self._where)
-        else:
-            return None
+        if self.is_group and (self._where is not None):
+            return self.WHERE_AREAS.index(self._where)
+        raise ValueError(f"WHERE is not an area {self._where} - use is_area to check first")
+        # if self.is_area:
+        #     return 10 if self._where == "100" else int(self._where)
+        # else:
+        #     return None
 
     def __repr__(self) -> str:
         return self._raw

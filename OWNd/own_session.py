@@ -7,6 +7,8 @@ import string
 import random
 import logging
 
+from OWNd.message.own_signaling import OWNSignaling
+
 
 from .own_gateway import OWNGateway
 
@@ -140,7 +142,9 @@ class OWNSession:
                 self._logger.critical(f"Connected - negociate passwords")
                 self._logger.critical(f"reader {self._stream_reader}")
                 self._logger.critical(f"writer {self._stream_writer}")
-                return await self._negotiate()
+                _success =  await self._negotiate()
+                self._logger.critical(f"success: {_success}")
+                return _success 
             except (ConnectionRefusedError, asyncio.IncompleteReadError):
                 self._logger.warning(
                     "%s %s session connection refused, retrying in %ss.",
@@ -159,11 +163,13 @@ class OWNSession:
                 )
                 await asyncio.sleep(60)
                 retry_count += 1
+            except Exception as e:
+                self._logger.error(f"UNTRAPPED EXCEPTION")
+                self._logger.exception(e)
+                await asyncio.sleep(0)
 
 
     async def _send(self: OWNSession, data: bytes | str) -> int:
-        self._logger.critical(f"sending data {data}")
-
         raw_data: bytes
         if type(data) is str:
             raw_data = data.encode()
@@ -181,7 +187,6 @@ class OWNSession:
         return -1
 
     async def _recv(self: OWNSession) -> str:
-        self._logger.critical("receiving data")
         if self._stream_reader:
             raw_data: bytes = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
             self._logger.debug(f"< {raw_data}")
@@ -219,77 +224,119 @@ class OWNSession:
 
         msg_str: str = await self._recv()
         resulting_message = message_factory(msg_str)
-        # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
+        if isinstance(resulting_message, OWNSignaling):
+            # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
 
-        if resulting_message.is_nack():
-            self._logger.error(
-                "%s Error while opening %s session.", self._gateway.log_id, self._type
-            )
-            error = True
-            error_message = "connection_refused"
+
+            if resulting_message.is_nack():
+                self._logger.error(
+                    "%s Error while opening %s session.", self._gateway.log_id, self._type
+                )
+                error = True
+                error_message = "connection_refused"
 
         msg_str = await self._recv()
         resulting_message = message_factory(msg_str)
-        #resulting_message = OWNSignaling(msg_str)
-        if resulting_message.is_nack():
-            error = True
-            error_message = "negotiation_refused"
-            self._logger.debug(
-                "%s Reply: `%s`", self._gateway.log_id, resulting_message
-            )
-            self._logger.error(
-                "%s Error while opening %s session.", self._gateway.log_id, self._type
-            )
-        elif resulting_message.is_sha():
-            self._logger.debug(
-                "%s Received SHA challenge: `%s`",
-                self._gateway.log_id,
-                resulting_message,
-            )
-            if self._gateway.password is None:
+        if isinstance(resulting_message, OWNSignaling):
+            #resulting_message = OWNSignaling(msg_str)
+            if resulting_message.is_nack():
                 error = True
-                error_message = "password_required"
-                self._logger.warning(
-                    "%s Connection requires a password but none was provided.",
-                    self._gateway.log_id,
-                )
-                await self._send("*#*0##")
-            else:
-                method = "sha"
-                if resulting_message.is_sha_1():
-                    # self._logger.debug("%s Detected SHA-1 method.", self._gateway.log_id)
-                    method = "sha1"
-                elif resulting_message.is_sha_256():
-                    # self._logger.debug("%s Detected SHA-256 method.", self._gateway.log_id)
-                    method = "sha256"
+                error_message = "negotiation_refused"
                 self._logger.debug(
-                    "%s Accepting %s challenge, initiating handshake.",
-                    self._gateway.log_id,
-                    method,
+                    "%s Reply: `%s`", self._gateway.log_id, resulting_message
                 )
-                await self._send("*#*1##")
-                msg_str = await self._recv()
-                resulting_message = message_factory(msg_str)
-                #resulting_message = OWNSignaling(msg_str)
-                if resulting_message.is_nonce():
-                    server_random_string_ra = resulting_message.nonce
-                    # self._logger.debug("%s Received Ra.", self._gateway.log_id)
-                    key = "".join(random.choices(string.digits, k=56))
-                    client_random_string_rb = self._hex_string_to_int_string(
-                        hmac.new(key=key.encode(), digestmod=method).hexdigest()
-                    )
-                    # self._logger.debug("%s Generated Rb.", self._gateway.log_id)
-                    hashed_password = f"*#{client_random_string_rb}*{self._encode_hmac_password(method=method, password=self._gateway.password, nonce_a=server_random_string_ra, nonce_b=client_random_string_rb)}##"  # pylint: disable=line-too-long
-                    self._logger.debug(
-                        "%s Sending %s session password.",
+                self._logger.error(
+                    "%s Error while opening %s session.", self._gateway.log_id, self._type
+                )
+            elif resulting_message.is_sha():
+                self._logger.debug(
+                    "%s Received SHA challenge: `%s`",
+                    self._gateway.log_id,
+                    resulting_message,
+                )
+                if self._gateway.password is None:
+                    error = True
+                    error_message = "password_required"
+                    self._logger.warning(
+                        "%s Connection requires a password but none was provided.",
                         self._gateway.log_id,
-                        self._type,
                     )
-                    await self._send(hashed_password)
-                    try:
-                        msg_str = await asyncio.wait_for(self._recv(), timeout=5)
-                        resulting_message = OWNSignaling(msg_str)
-                        if resulting_message.is_nack():
+                    await self._send("*#*0##")
+                else:
+                    method = "sha"
+                    if resulting_message.is_sha_1():
+                        # self._logger.debug("%s Detected SHA-1 method.", self._gateway.log_id)
+                        method = "sha1"
+                    elif resulting_message.is_sha_256():
+                        # self._logger.debug("%s Detected SHA-256 method.", self._gateway.log_id)
+                        method = "sha256"
+                    self._logger.debug(
+                        "%s Accepting %s challenge, initiating handshake.",
+                        self._gateway.log_id,
+                        method,
+                    )
+                    await self._send("*#*1##")
+                    msg_str = await self._recv()
+                    resulting_message = message_factory(msg_str)
+                    #resulting_message = OWNSignaling(msg_str)
+                    if resulting_message.is_nonce():
+                        server_random_string_ra = resulting_message.nonce
+                        # self._logger.debug("%s Received Ra.", self._gateway.log_id)
+                        key = "".join(random.choices(string.digits, k=56))
+                        client_random_string_rb = self._hex_string_to_int_string(
+                            hmac.new(key=key.encode(), digestmod=method).hexdigest()
+                        )
+                        # self._logger.debug("%s Generated Rb.", self._gateway.log_id)
+                        hashed_password = f"*#{client_random_string_rb}*{self._encode_hmac_password(method=method, password=self._gateway.password, nonce_a=server_random_string_ra, nonce_b=client_random_string_rb)}##"  # pylint: disable=line-too-long
+                        self._logger.debug(
+                            "%s Sending %s session password.",
+                            self._gateway.log_id,
+                            self._type,
+                        )
+                        await self._send(hashed_password)
+                        try:
+                            msg_str = await asyncio.wait_for(self._recv(), timeout=5)
+                            resulting_message = OWNSignaling(msg_str)
+                            if resulting_message.is_nack():
+                                error = True
+                                error_message = "password_error"
+                                self._logger.error(
+                                    "%s Password error while opening %s session.",
+                                    self._gateway.log_id,
+                                    self._type,
+                                )
+                            elif resulting_message.is_nonce():
+                                # self._logger.debug(
+                                #     "%s Received HMAC response.", self._gateway.log_id
+                                # )
+                                hmac_response = resulting_message.nonce
+                                if hmac_response == self._decode_hmac_response(
+                                    method=method,
+                                    password=self._gateway.password,
+                                    nonce_a=server_random_string_ra,
+                                    nonce_b=client_random_string_rb,
+                                ):
+                                    # self._logger.debug(
+                                    #     "%s Server identity confirmed.", self._gateway.log_id
+                                    # )
+                                    await self._send("*#*1##")
+                                    self._logger.debug(
+                                        "%s Session established successfully.", self._gateway.log_id
+                                    )
+                                else:
+                                    self._logger.error(
+                                        "%s Server identity could not be confirmed.",
+                                        self._gateway.log_id,
+                                    )
+                                    await self._send("*#*0##")
+                                    error = True
+                                    error_message = "negociation_error"
+                                    self._logger.error(
+                                        "%s Error while opening %s session: HMAC authentication failed.",
+                                        self._gateway.log_id,
+                                        self._type,
+                                    )
+                        except asyncio.IncompleteReadError:
                             error = True
                             error_message = "password_error"
                             self._logger.error(
@@ -297,38 +344,28 @@ class OWNSession:
                                 self._gateway.log_id,
                                 self._type,
                             )
-                        elif resulting_message.is_nonce():
-                            # self._logger.debug(
-                            #     "%s Received HMAC response.", self._gateway.log_id
-                            # )
-                            hmac_response = resulting_message.nonce
-                            if hmac_response == self._decode_hmac_response(
-                                method=method,
-                                password=self._gateway.password,
-                                nonce_a=server_random_string_ra,
-                                nonce_b=client_random_string_rb,
-                            ):
-                                # self._logger.debug(
-                                #     "%s Server identity confirmed.", self._gateway.log_id
-                                # )
-                                await self._send("*#*1##")
-                                self._logger.debug(
-                                    "%s Session established successfully.", self._gateway.log_id
-                                )
-                            else:
-                                self._logger.error(
-                                    "%s Server identity could not be confirmed.",
-                                    self._gateway.log_id,
-                                )
-                                await self._send("*#*0##")
-                                error = True
-                                error_message = "negociation_error"
-                                self._logger.error(
-                                    "%s Error while opening %s session: HMAC authentication failed.",
-                                    self._gateway.log_id,
-                                    self._type,
-                                )
-                    except asyncio.IncompleteReadError:
+                        except asyncio.TimeoutError:
+                            error = True
+                            error_message = "password_error"
+                            self._logger.error(
+                                "%s Password timeout error while opening %s session.",
+                                self._gateway.log_id,
+                                self._type,
+                            )
+            elif resulting_message.is_nonce():
+                self._logger.debug(
+                    "%s Received nonce: `%s`", self._gateway.log_id, resulting_message
+                )
+                if self._gateway.password is not None:
+                    hashed_password = f"*#{self._get_own_password(self._gateway.password, resulting_message.nonce)}##"  # pylint: disable=line-too-long
+                    self._logger.debug(
+                        "%s Sending %s session password.", self._gateway.log_id, self._type
+                    )
+                    await self._send(hashed_password)
+                    msg_str = await self._recv()
+                    resulting_message = OWNSignaling(msg_str)
+                    # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
+                    if resulting_message.is_nack():
                         error = True
                         error_message = "password_error"
                         self._logger.error(
@@ -336,56 +373,27 @@ class OWNSession:
                             self._gateway.log_id,
                             self._type,
                         )
-                    except asyncio.TimeoutError:
-                        error = True
-                        error_message = "password_error"
-                        self._logger.error(
-                            "%s Password timeout error while opening %s session.",
+                    elif resulting_message.is_ack():
+                        self._logger.debug(
+                            "%s %s session established successfully.",
                             self._gateway.log_id,
-                            self._type,
+                            self._type.capitalize(),
                         )
-        elif resulting_message.is_nonce():
-            self._logger.debug(
-                "%s Received nonce: `%s`", self._gateway.log_id, resulting_message
-            )
-            if self._gateway.password is not None:
-                hashed_password = f"*#{self._get_own_password(self._gateway.password, resulting_message.nonce)}##"  # pylint: disable=line-too-long
-                self._logger.debug(
-                    "%s Sending %s session password.", self._gateway.log_id, self._type
-                )
-                await self._send(hashed_password)
-                msg_str = await self._recv()
-                resulting_message = OWNSignaling(msg_str)
-                # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
-                if resulting_message.is_nack():
+                else:
                     error = True
                     error_message = "password_error"
                     self._logger.error(
-                        "%s Password error while opening %s session.",
+                        "%s Connection requires a password but none was provided for %s session.",
                         self._gateway.log_id,
                         self._type,
                     )
-                elif resulting_message.is_ack():
-                    self._logger.debug(
-                        "%s %s session established successfully.",
-                        self._gateway.log_id,
-                        self._type.capitalize(),
-                    )
-            else:
-                error = True
-                error_message = "password_error"
-                self._logger.error(
-                    "%s Connection requires a password but none was provided for %s session.",
+            elif resulting_message.is_ack():
+                # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
+                self._logger.debug(
+                    "%s %s session established successfully.",
                     self._gateway.log_id,
-                    self._type,
+                    self._type.capitalize(),
                 )
-        elif resulting_message.is_ack():
-            # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
-            self._logger.debug(
-                "%s %s session established successfully.",
-                self._gateway.log_id,
-                self._type.capitalize(),
-            )
         else:
             error = True
             error_message = "negotiation_failed"
@@ -395,8 +403,7 @@ class OWNSession:
                 resulting_message,
             )
 
-        return_data = {"Success": not error, "Message": error_message}
-        self._logger.critical(f"Connection success {return_data}")
+        return_data: dict[str, bool | str | None ] = {"Success": not error, "Message": error_message}
         return return_data
 
     def _get_own_password(self, password, nonce, test=False):

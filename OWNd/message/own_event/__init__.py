@@ -1,1 +1,1 @@
-from .own_event import OWNEvent # pyright: ignore[reportUnusedImport]
+from .own_event_factory import own_event_factory
