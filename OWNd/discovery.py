@@ -1,31 +1,43 @@
 """ OWNd mechanism for discovering gateways on local network """
 
+import aiohttp
 import asyncio
+from dataclasses import dataclass
 import email.parser
 import socket
-import xml.dom.minidom
 from urllib.parse import urlparse
+import xml.dom.minidom
 
-import aiohttp
-
+#==================================================================================================
+#
+# Base SSDP Message
+#
+#==================================================================================================
 
 class SSDPMessage:
     """Simplified HTTP message to serve as a SSDP message."""
 
-    def __init__(self, version="HTTP/1.1", headers=None):
-        if headers is None:
-            headers = []
-        elif isinstance(headers, dict):
-            headers = headers.items()
+    version: str
+    headers: list[tuple[str, str]]
+    headers_dictionary: dict[str, str]
+
+    def __init__(self: SSDPMessage, 
+                 version: str ="HTTP/1.1", 
+                 headers: dict[str, str] | None =None) -> None:
 
         self.version = version
-        self.headers = list(headers)
+
+        if headers is None:
+            self.headers = []
+        else:
+            self.headers = list(headers.items())
+
         self.headers_dictionary = {}
-        for header in self.headers:
-            self.headers_dictionary.setdefault(header[0], header[1])
+        for hdr, value in self.headers:
+            self.headers_dictionary.setdefault(hdr, value)
 
     @classmethod
-    def parse(cls, msg):
+    def parse(cls: type[SSDPMessage], msg: str) -> None:
         """
         Parse message a string into a :class:`SSDPMessage` instance.
         Args:
@@ -36,7 +48,7 @@ class SSDPMessage:
         raise NotImplementedError()
 
     @classmethod
-    def parse_headers(cls, msg):
+    def parse_headers(cls: type[SSDPMessage], msg: str):
         """
         Parse HTTP headers.
         Args:
@@ -46,16 +58,21 @@ class SSDPMessage:
         """
         return list(email.parser.Parser().parsestr(msg).items())
 
-    def __str__(self):
+    def __str__(self: SSDPMessage) -> str:
         """Return full HTTP message."""
         raise NotImplementedError()
 
-    def __bytes__(self):
+    def __bytes__(self: SSDPMessage) -> bytes:
         """Return full HTTP message as bytes."""
         _bytes = self.__str__().encode().replace(b"\n", b"\r\n")
         _bytes = _bytes + b"\r\n\r\n"
         return _bytes
 
+#==================================================================================================
+#
+# SSDP response
+#
+#==================================================================================================
 
 class SSDPResponse(SSDPMessage):
     """Simple Service Discovery Protocol (SSDP) response."""
@@ -83,6 +100,11 @@ class SSDPResponse(SSDPMessage):
             lines.append("%s: %s" % header)
         return "\n".join(lines)
 
+#==================================================================================================
+#
+# SSDP request  
+#
+#==================================================================================================
 
 class SSDPRequest(SSDPMessage):
     """Simple Service Discovery Protocol (SSDP) request."""
@@ -108,6 +130,11 @@ class SSDPRequest(SSDPMessage):
             lines.append("%s: %s" % header)
         return "\n".join(lines)
 
+#==================================================================================================
+#
+# SSDP protocol
+#
+#==================================================================================================
 
 class SimpleServiceDiscoveryProtocol(asyncio.DatagramProtocol):
     """
@@ -177,6 +204,11 @@ class SimpleServiceDiscoveryProtocol(asyncio.DatagramProtocol):
             self._transport.close()
             self._transport = None
 
+#==================================================================================================
+#
+# Utility functions
+#
+#==================================================================================================
 
 def _get_soap_body(namespace: str, action: str) -> str:
     soap_body = f"""
@@ -194,6 +226,14 @@ def _get_soap_body(namespace: str, action: str) -> str:
         </soap:Envelope>
     """
     return soap_body
+
+def get_el_str(el: xml.dom.minidom.Element,
+               name: str) -> str:
+    value: xml.dom.minidom.Element = el.getElementsByTagName(name)[0]
+    child_node = value.childNodes[0]
+    if child_node.nodeType == child_node.TEXT_NODE:
+        return child_node.data
+    return ''
 
 
 async def get_port(scpd_location: str) -> int:
@@ -228,10 +268,19 @@ async def get_port(scpd_location: str) -> int:
     except aiohttp.client_exceptions.ClientOSError:
         return 20000
 
+@dataclass
+class DiscoveryInfo:
+    deviceType: str
+    friendlyName: str
+    manufacturer: str
+    manufacturerURL: str
+    modelName: str
+    modelNumber: str
+    serialNumber: str
+    UDN: str
+    port: int
 
-async def _get_scpd_details(scpd_location: str) -> dict:
-
-    discovery_info = dict()
+async def _get_scpd_details(scpd_location: str) -> DiscoveryInfo:
 
     async with aiohttp.ClientSession() as session:
         scpd_response = await session.get(scpd_location)
@@ -239,35 +288,21 @@ async def _get_scpd_details(scpd_location: str) -> dict:
             await scpd_response.text()
         ).documentElement
 
-        discovery_info["deviceType"] = (
-            scpd_xml.getElementsByTagName("deviceType")[0].childNodes[0].data
-        )
-        discovery_info["friendlyName"] = (
-            scpd_xml.getElementsByTagName("friendlyName")[0].childNodes[0].data
-        )
-        discovery_info["manufacturer"] = (
-            scpd_xml.getElementsByTagName("manufacturer")[0].childNodes[0].data
-        )
-        discovery_info["manufacturerURL"] = (
-            scpd_xml.getElementsByTagName("manufacturerURL")[0].childNodes[0].data
-        )
-        discovery_info["modelName"] = (
-            scpd_xml.getElementsByTagName("modelName")[0].childNodes[0].data
-        )
-        discovery_info["modelNumber"] = (
-            scpd_xml.getElementsByTagName("modelNumber")[0].childNodes[0].data
-        )
-        # discovery_info["presentationURL"] = (
-        #     scpd_xml.getElementsByTagName("presentationURL")[0].childNodes[0].data
-        # )  ## bticino did not populate this field
-        discovery_info["serialNumber"] = (
-            scpd_xml.getElementsByTagName("serialNumber")[0].childNodes[0].data
-        )
-        discovery_info["UDN"] = (
-            scpd_xml.getElementsByTagName("UDN")[0].childNodes[0].data
-        )
+        if scpd_xml is None
+            raise RuntimeError(f"ssdp message parsing error")
 
-        discovery_info["port"] = await get_port(scpd_location)
+        discovery_info = DiscoveryInfo(
+            deviceType      = get_el_str(scpd_xml, "deviceType"),
+            friendlyName    = get_el_str(scpd_xml, "friendlyName"),
+            manufacturer    = get_el_str(scpd_xml, "manufacturer"),
+            manufacturerURL = get_el_str(scpd_xml, "manufacturerURL"),
+            modelName       = get_el_str(scpd_xml, "modelName"),
+            modelNumber     = get_el_str(scpd_xml, "modelNumber"),
+            # presentationURL is not available from BTicino ?
+            serialNumber    = get_el_str(scpd_xml, "serialNumber"),
+            UDN             = get_el_str(scpd_xml, "UDN"),
+            port            = await get_port(scpd_location)
+        )
 
         await session.close()
 

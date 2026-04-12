@@ -9,8 +9,13 @@ class OWNGateway:
     # gateway type and address
     _log_id: str
 
-    def __init__(self, discovery_info: dict):
+    address: str | None
+    password: str | None
+
+    def __init__(self: OWNGateway, discovery_info: dict[str, str | int]) -> None:
         # Attributes potentially provided by user
+
+        self.address = discovery_info.get('address', None)
         self.address = (
             discovery_info["address"] if "address" in discovery_info else None
         )
