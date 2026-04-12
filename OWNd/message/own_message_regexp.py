@@ -19,10 +19,10 @@ MSG_RE_COMMAND_SESSION:         Pattern[str] = compile(r"^\*99\*0##$")
 MSG_RE_EVENT_SESSION:           Pattern[str] = compile(r"^\*99\*1##$")  
 
 #  *#123456789##
-MSG_RE_NONCE:                   Pattern[str] = compile(r"^\*#(\d+)##$")  
+MSG_RE_NONCE:                   Pattern[str] = compile(r"^\*#(?P<nonce>\d+)##$")  
 
 #  *98*SHA##
-MSG_RE_SHA:                     Pattern[str] = compile(r"^\*98\*(\d)##$")  
+MSG_RE_SHA:                     Pattern[str] = compile(r"^\*98\*(?P<sha_type>\d)##$")  
 
 #  *WHO*WHAT*WHERE##
 MSG_RE_STATUS:                  Pattern[str] = compile(r"^\*(?P<who>\d+)\*(?P<what>\d+)(?P<what_param>(?:#\d+)*)\*(?P<where>\*|#?\d+)(?P<where_param>(?:#\d+)*)##$")  

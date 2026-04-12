@@ -23,7 +23,7 @@ class OWNMessage:
 
     _raw: str
     _match: Match[str] | None
-    _groupdict: dict[str, str] | None
+    _group_dict: dict[str, str] | None
     
     _human_readable_log: str
     

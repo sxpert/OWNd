@@ -229,7 +229,8 @@ class OWNSession:
             error_message = "connection_refused"
 
         msg_str = await self._recv()
-        resulting_message = OWNSignaling(msg_str)
+        resulting_message = message_factory(msg_str)
+        #resulting_message = OWNSignaling(msg_str)
         if resulting_message.is_nack():
             error = True
             error_message = "negotiation_refused"
@@ -268,7 +269,8 @@ class OWNSession:
                 )
                 await self._send("*#*1##")
                 msg_str = await self._recv()
-                resulting_message = OWNSignaling(msg_str)
+                resulting_message = message_factory(msg_str)
+                #resulting_message = OWNSignaling(msg_str)
                 if resulting_message.is_nonce():
                     server_random_string_ra = resulting_message.nonce
                     # self._logger.debug("%s Received Ra.", self._gateway.log_id)
