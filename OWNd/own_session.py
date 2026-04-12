@@ -7,7 +7,8 @@ import string
 import random
 import logging
 
-from OWNd.message.own_signaling import OWNSignaling
+from .message.own_message import OWNMessage
+from .message.own_signaling import OWNSignaling
 
 
 from .own_gateway import OWNGateway
@@ -99,7 +100,8 @@ class OWNSession:
 
     @classmethod
     async def test_gateway(cls, gateway: OWNGateway) -> dict[str, bool | str | None] | None:
-        connection = cls(gateway)
+        connection = cls()
+        connection.gateway = gateway
         return await connection.test_connection()
 
     async def test_connection(self) -> dict[str, bool | str | None] | None:
@@ -215,17 +217,21 @@ class OWNSession:
         return ''
 
 
-    async def close(self) -> None:
+    async def close(self: OWNSession) -> None:
         """Closes the connection to the OpenWebNet gateway"""
 
         # this method may be invoked on an empty instance of OWNSession, so be robust against Nones:
         if self._stream_writer is not None:
             self._stream_writer.close()
             await self._stream_writer.wait_closed()
-        if self._gateway is not None and self._logger:
-            self._logger.debug(
-                "%s %s session closed.", self._gateway.log_id, self._type.capitalize()
-            )
+        try:
+            if self._logger:
+                self._logger.debug(
+                    "%s %s session closed.", self._gateway.log_id, self._type.capitalize()
+                )
+        except Exception as e:
+            # don't care about not being able to display the debug message
+            self._logger.exception(e)
 
     #==============================================================================================
     #
@@ -233,7 +239,7 @@ class OWNSession:
     #
     #==============================================================================================
 
-    async def _negotiate(self) -> dict[str, bool | str | None]:
+    async def _negotiate(self: OWNSession) -> dict[str, bool | str | None]:
         self._logger.critical("start of the negociation process")
 
         type_id = 0 if self._type == "command" else 1
@@ -303,7 +309,7 @@ class OWNSession:
                     msg_str = await self._recv()
                     resulting_message = message_factory(msg_str)
                     #resulting_message = OWNSignaling(msg_str)
-                    if resulting_message.is_nonce():
+                    if isinstance(resulting_message, OWNSignaling) and resulting_message.is_nonce():
                         server_random_string_ra = resulting_message.nonce
                         # self._logger.debug("%s Received Ra.", self._gateway.log_id)
                         key = "".join(random.choices(string.digits, k=56))
@@ -311,7 +317,13 @@ class OWNSession:
                             hmac.new(key=key.encode(), digestmod=method).hexdigest()
                         )
                         # self._logger.debug("%s Generated Rb.", self._gateway.log_id)
-                        hashed_password = f"*#{client_random_string_rb}*{self._encode_hmac_password(method=method, password=self._gateway.password, nonce_a=server_random_string_ra, nonce_b=client_random_string_rb)}##"  # pylint: disable=line-too-long
+                        hashed_password = (
+                            f"*#{client_random_string_rb}*"
+                            f"{self._encode_hmac_password(method=method, 
+                                                          password=self._gateway.password, 
+                                                          nonce_a=server_random_string_ra, 
+                                                          nonce_b=client_random_string_rb)}##"
+                        )
                         self._logger.debug(
                             "%s Sending %s session password.",
                             self._gateway.log_id,
@@ -321,45 +333,48 @@ class OWNSession:
                         try:
                             msg_str = await asyncio.wait_for(self._recv(), timeout=5)
                             resulting_message = message_factory(msg_str)
-                            if resulting_message.is_nack():
-                                error = True
-                                error_message = "password_error"
-                                self._logger.error(
-                                    "%s Password error while opening %s session.",
-                                    self._gateway.log_id,
-                                    self._type,
-                                )
-                            elif resulting_message.is_nonce():
-                                # self._logger.debug(
-                                #     "%s Received HMAC response.", self._gateway.log_id
-                                # )
-                                hmac_response = resulting_message.nonce
-                                if hmac_response == self._decode_hmac_response(
-                                    method=method,
-                                    password=self._gateway.password,
-                                    nonce_a=server_random_string_ra,
-                                    nonce_b=client_random_string_rb,
-                                ):
-                                    # self._logger.debug(
-                                    #     "%s Server identity confirmed.", self._gateway.log_id
-                                    # )
-                                    await self._send("*#*1##")
-                                    self._logger.debug(
-                                        "%s Session established successfully.", self._gateway.log_id
-                                    )
-                                else:
-                                    self._logger.error(
-                                        "%s Server identity could not be confirmed.",
-                                        self._gateway.log_id,
-                                    )
-                                    await self._send("*#*0##")
+                            if isinstance(resulting_message, OWNSignaling):
+                                if resulting_message.is_nack():
                                     error = True
-                                    error_message = "negociation_error"
+                                    error_message = "password_error"
                                     self._logger.error(
-                                        "%s Error while opening %s session: HMAC authentication failed.",
+                                        "%s Password error while opening %s session.",
                                         self._gateway.log_id,
                                         self._type,
                                     )
+                                elif resulting_message.is_nonce():
+                                    # self._logger.debug(
+                                    #     "%s Received HMAC response.", self._gateway.log_id
+                                    # )
+                                    hmac_response = resulting_message.nonce
+                                    if hmac_response == self._decode_hmac_response(
+                                        method=method,
+                                        password=self._gateway.password,
+                                        nonce_a=server_random_string_ra,
+                                        nonce_b=client_random_string_rb,
+                                    ):
+                                        # self._logger.debug(
+                                        #     "%s Server identity confirmed.", self._gateway.log_id
+                                        # )
+                                        await self._send("*#*1##")
+                                        self._logger.debug(
+                                            "%s Session established successfully.", self._gateway.log_id
+                                        )
+                                    else:
+                                        self._logger.error(
+                                            "%s Server identity could not be confirmed.",
+                                            self._gateway.log_id,
+                                        )
+                                        await self._send("*#*0##")
+                                        error = True
+                                        error_message = "negociation_error"
+                                        self._logger.error(
+                                            "%s Error while opening %s session: HMAC authentication failed.",
+                                            self._gateway.log_id,
+                                            self._type,
+                                        )
+                            else:
+                                self._logger.error("")
                         except asyncio.IncompleteReadError:
                             error = True
                             error_message = "password_error"
@@ -381,29 +396,32 @@ class OWNSession:
                     "%s Received nonce: `%s`", self._gateway.log_id, resulting_message
                 )
                 if self._gateway.password is not None:
-                    hashed_password = f"*#{self._get_own_password(self._gateway.password, resulting_message.nonce)}##"  # pylint: disable=line-too-long
+                    hashed_password: str = f"*#{self._get_own_password(self._gateway.password, resulting_message.nonce)}##"
                     self._logger.debug(
                         "%s Sending %s session password.", self._gateway.log_id, self._type
                     )
                     await self._send(hashed_password)
                     msg_str = await self._recv()
-                    resulting_message = message_factory(msg_str)
-                    #resulting_message = OWNSignaling(msg_str)
-                    # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
-                    if resulting_message.is_nack():
-                        error = True
-                        error_message = "password_error"
-                        self._logger.error(
-                            "%s Password error while opening %s session.",
-                            self._gateway.log_id,
-                            self._type,
-                        )
-                    elif resulting_message.is_ack():
-                        self._logger.debug(
-                            "%s %s session established successfully.",
-                            self._gateway.log_id,
-                            self._type.capitalize(),
-                        )
+                    resulting_message: OWNMessage | None = message_factory(msg_str)
+                    if isinstance(resulting_message, OWNSignaling):
+                        #resulting_message = OWNSignaling(msg_str)
+                        # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
+                        if resulting_message.is_nack():
+                            error = True
+                            error_message = "password_error"
+                            self._logger.error(
+                                "%s Password error while opening %s session.",
+                                self._gateway.log_id,
+                                self._type,
+                            )
+                        elif resulting_message.is_ack():
+                            self._logger.debug(
+                                "%s %s session established successfully.",
+                                self._gateway.log_id,
+                                self._type.capitalize(),
+                            )
+                    else: 
+                        self._logger.error(f"got {resulting_message.__class__.__name__} instead of the expected OWNSignaling")
                 else:
                     error = True
                     error_message = "password_error"
@@ -437,17 +455,25 @@ class OWNSession:
     #
     #==============================================================================================
 
-    def _get_own_password(self, password, nonce, test=False):
-        start = True
-        num1 = 0
-        num2 = 0
-        password = int(password)
+    def _get_own_password(self: OWNSession, 
+                          password: str, 
+                          nonce: str, 
+                          test: bool = False) -> int:
+        """
+        Homegrown Bticino password crypto
+        """
+
+        start:     bool = True
+        num1:      int = 0
+        num2:      int = 0
+        _password: int = int(password, 10)
+
         if test:
-            print("password: %08x" % (password))
+            print("password: %08x" % (_password))
         for character in nonce:
             if character != "0":
                 if start:
-                    num2 = password
+                    num2 = _password
                 start = False
             if test:
                 print("c: %s num1: %08x num2: %08x" % (character, num1, num2))
@@ -493,9 +519,12 @@ class OWNSession:
             num2 = num1
         return num1
 
-    def _encode_hmac_password(
-        self, method: str, password: str, nonce_a: str, nonce_b: str
-    ):
+    def _encode_hmac_password(self: OWNSession, 
+                              method: str, 
+                              password: str, 
+                              nonce_a: str, 
+                              nonce_b: str) -> str | None:
+        message: str
         if method == "sha1":
             message = (
                 self._int_string_to_hex_string(nonce_a)
@@ -521,9 +550,12 @@ class OWNSession:
         else:
             return None
 
-    def _decode_hmac_response(
-        self, method: str, password: str, nonce_a: str, nonce_b: str
-    ):
+    def _decode_hmac_response(self: OWNSession, 
+                              method: str, 
+                              password: str, 
+                              nonce_a: str, 
+                              nonce_b: str) -> str | None:
+        message: str
         if method == "sha1":
             message = (
                 self._int_string_to_hex_string(nonce_a)
@@ -545,14 +577,14 @@ class OWNSession:
         else:
             return None
 
-    def _int_string_to_hex_string(self, int_string: str) -> str:
-        hex_string = ""
+    def _int_string_to_hex_string(self: OWNSession, int_string: str) -> str:
+        hex_string: str = ""
         for i in range(0, len(int_string), 2):
             hex_string += f"{int(int_string[i:i+2]):x}"
         return hex_string
 
-    def _hex_string_to_int_string(self, hex_string: str) -> str:
-        int_string = ""
+    def _hex_string_to_int_string(self: OWNSession, hex_string: str) -> str:
+        int_string: str = ""
         for i in range(0, len(hex_string), 1):
             int_string += f"{int(hex_string[i:i+1], 16):0>2d}"
         return int_string

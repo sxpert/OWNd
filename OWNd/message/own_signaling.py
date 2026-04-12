@@ -113,9 +113,11 @@ class OWNSignaling(OWNMessage):
     #----------------------------------------------------------------------------------------------
 
     @property
-    def nonce(self: OWNSignaling) -> str | None:
+    def nonce(self: OWNSignaling) -> str:
         """Return the authentication nonce IF the message is a nonce message"""
-        return self._nonce
+        if (self._type == "NONCE") and (self._nonce is not None):
+            return self._nonce
+        raise ValueError(f"Missing nonce value")
 
     @property
     def sha_version(self: OWNSignaling) -> str | None:

@@ -103,7 +103,7 @@ class OWNGateway:
         self.serial_number = serial
 
     @property
-    def password(self) -> str:
+    def password(self) -> str | None:
         return self._password
 
     @password.setter
