@@ -59,11 +59,8 @@ _OWN_EVENT_TYPES: list[ tOWNEvent | tOWNMsgFactory ] = [
     _CENPlus_DryContacts,
 ]
 
-
-
 def own_event_factory(data: str, match: re.Match[str]) -> OWNEvent:
     _gd = match.groupdict()
-    # logger.debug(f"own_event_factory('{data}', {_gd})")
 
     # assume who is an integer as per the regexp
     _msg_who = int(_gd['who'])
@@ -84,44 +81,3 @@ def own_event_factory(data: str, match: re.Match[str]) -> OWNEvent:
             if issubclass(factory, OWNMessage):
                 return factory(data, match)
     return OWNEvent(data)
-
-    # @classmethod
-    # def parse(cls, data: str) -> OWNEvent | None:
-
-    #     logger.debug(f"OWNEvent.parse('{data}')")
-
-    #     _match = re.match(r"^\*#?(?P<who>\d+)\*.+##$", data)
-
-    #     if _match:
-    #         _who = int(_match.group("who"))
-
-    #         if _who == 0:
-    #             return OWNScenarioEvent(data)
-    #         elif _who == 1:
-    #             return OWNLightingEvent(data)
-    #         elif _who == 2:
-    #             return OWNAutomationEvent(data)
-    #         elif _who == 4:
-    #             return OWNHeatingEvent(data)
-    #         elif _who == 5:
-    #             return OWNAlarmEvent(data)
-    #         elif _who == 9:
-    #             return OWNAuxEvent(data)
-    #         elif _who == 13:
-    #             return OWNGatewayEvent(data)
-    #         elif _who == 15:
-    #             return OWNCENEvent(data)
-    #         elif _who == 17:
-    #             return OWNSceneEvent(data)
-    #         elif _who == 18:
-    #             return OWNEnergyEvent(data)
-    #         elif _who == 25:
-    #             _where = re.match(r"^\*.+\*(?P<where>\d+)##$", data).group("where")
-    #             if _where.startswith("2"):
-    #                 return OWNCENPlusEvent(data)
-    #             elif _where.startswith("3"):
-    #                 return OWNDryContactEvent(data)
-    #         elif _who > 1000:
-    #             return cls(data)
-
-    #     return None
