@@ -39,32 +39,21 @@ class OWNEventSession(OWNSession):
         try:
         
             return await self._get_next()
-            msg_str: str = await self._recv()
-            logger.critical(f"OWNEventSession received message '{msg_str}' - calling OWNMessage.parse")
-            # _message: OWNMessage | None = OWNMessage.parse(msg_str)
-            _message: object = message_factory(msg_str)
-            logger.critical(f"OWNMessage.parse returned {_message.__class__.__name__} {_message}")
-            return _message if _message else msg_str
         
         except IncompleteReadError:
-            self._logger.warning(
-                "%s Connection interrupted, reconnecting...", self._gateway.log_id
-            )
+            self._logger.warning(f"{self.log_id} Connection interrupted, reconnecting...")
             await self.connect()
             return None
         except AttributeError:
-            self._logger.exception(
-                "%s Received data could not be parsed into a message:",
-                self._gateway.log_id,
-            )
+            self._logger.exception(f"{self.log_id} Received data could not be parsed into a message:")
             await sleep(0)
             return None
         except ConnectionError:
-            self._logger.exception("%s Connection error:", self._gateway.log_id)
+            self._logger.exception(f"{self.log_id} Connection error:")
             await sleep(0)
             return None
         except Exception as e:
             self._logger.exception(e)  
-            self._logger.exception("%s Event session crashed.", self._gateway.log_id)
+            self._logger.exception(f"{self.log_id} Event session crashed.")
             await sleep(0)
             return None

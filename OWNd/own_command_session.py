@@ -5,7 +5,10 @@ import logging
 
 from .own_gateway import OWNGateway
 from .own_session import OWNSession
-from .message import OWNMessage, OWNSignaling
+# from .message.own_message import OWNMessage
+from .message.own_signaling import  OWNSignaling
+from .message.own_message_factory import message_factory
+
 
 class OWNCommandSession(OWNSession):
     def __init__(self, gateway: OWNGateway, logger: logging.Logger | None = None) -> None:
@@ -32,28 +35,30 @@ class OWNCommandSession(OWNSession):
 
             await self._send(message)
             msg_str: str = await self._recv()
-            resulting_message: OWNMessage | None = OWNMessage.parse(msg_str)
+            resulting_message = message_factory(msg_str)
+            #resulting_message: OWNMessage | None = OWNMessage.parse(msg_str)
 
             while not isinstance(resulting_message, OWNSignaling):
-                self._logger.debug(f"{self._gateway.log_id} Message '{message}' received response '{resulting_message}'.")
+                self._logger.debug(f"{self.log_id} Message '{message}' received response '{resulting_message}'.")
                 msg_str = await self._recv()
-                resulting_message = OWNMessage.parse(msg_str)
+                resulting_message = message_factory(msg_str)
+                #resulting_message = OWNMessage.parse(msg_str)
 
             if resulting_message.is_nack():
 
                 if attempt <= 2:
-                    self._logger.error(f"{self._gateway.log_id} Could not send message '{message}'. Retrying ({attempt})...")
+                    self._logger.error(f"{self.log_id} Could not send message '{message}'. Retrying ({attempt})...")
                     return await self.send(message, is_status_request, attempt + 1)
                 else:
-                    self._logger.error(f"{self._gateway.log_id} Could not send message '{message}'. No more retries.")
+                    self._logger.error(f"{self.log_id} Could not send message '{message}'. No more retries.")
 
             elif resulting_message.is_ack():
                 self._logger.log(logging.DEBUG if is_status_request else logging.INFO,
-                                 f"{self._gateway.log_id} Message '{message}' was successfully sent.")
+                                 f"{self.log_id} Message '{message}' was successfully sent.")
                     
         except (ConnectionResetError, IncompleteReadError):
-            self._logger.debug(f"{self._gateway.log_id} Command session connection reset, retrying...")
+            self._logger.debug(f"{self.log_id} Command session connection reset, retrying...")
             await self.connect()
             await self.send(message=message, is_status_request=is_status_request)
         except Exception:  # pylint: disable=broad-except
-            self._logger.exception(f"{self._gateway.log_id} Command session crashed.")
+            self._logger.exception(f"{self.log_id} Command session crashed.")
