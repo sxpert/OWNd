@@ -34,19 +34,10 @@ class OWNDryContactEvent(OWNEvent):
         super().__init__(data)
 
         self._state = 1 if self._what == 31 else 0
-        self._detection = int(self._what_param[0]) # pyright: ignore[reportOptionalSubscript, reportUnknownArgumentType]
-        self._sensor = self._where[1:] # pyright: ignore[reportUnknownMemberType, reportOptionalSubscript]
+        self._detection = int(self._what_param[0]) 
+        self._sensor = self._where[1:]
 
-        self._human_readable_log = f"Sensor {self._sensor} {self.ALERT_TYPES[self._detection]} {self.STATES[self._state]}." # pyright: ignore[reportUnknownMemberType]
-
-        # if self._detection == 1:
-        #     self._human_readable_log = (
-        #         f"Sensor {self._sensor} detected {'ON' if self._state == 1 else 'OFF'}."
-        #     )
-        # else:
-        #     self._human_readable_log = (
-        #         f"Sensor {self._sensor} reported {'ON' if self._state == 1 else 'OFF'}."
-        #     )
+        self._human_readable_log = f"Sensor {self._sensor} {self.ALERT_TYPES[self._detection]} {self.STATES[self._state]}." 
 
     @property
     def is_on(self: OWNDryContactEvent) -> bool:
