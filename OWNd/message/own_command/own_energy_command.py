@@ -2,6 +2,8 @@ from .own_command import OWNCommand
 
 
 class OWNEnergyCommand(OWNCommand):
+    WHO = 18
+
     @classmethod
     def start_sending_instant_power(cls, where, duration: int = 65):
         where = f"{where}#0" if str(where).startswith("7") else str(where)

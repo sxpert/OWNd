@@ -1,6 +1,8 @@
 from .own_command import OWNCommand
 
 class OWNHeatingCommand(OWNCommand):
+    WHO = 4
+
     @classmethod
     def status(cls, where):
         message = cls(f"*#4*{where}##")

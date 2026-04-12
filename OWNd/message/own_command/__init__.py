@@ -1,1 +1,1 @@
-from .own_command import OWNCommand # pyright: ignore[reportUnusedImport]
+from .own_command_factory import own_command_factory # pyright: ignore[reportUnusedImport]

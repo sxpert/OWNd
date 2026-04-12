@@ -1,6 +1,9 @@
 from .own_command import OWNCommand
 
 class OWNAVCommand(OWNCommand):
+    
+    WHO = 7
+
     @classmethod
     def receive_video(cls, where):
         camera_id = where

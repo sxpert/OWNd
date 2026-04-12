@@ -2,6 +2,9 @@ from .own_command import OWNCommand
 
 
 class OWNLightingCommand(OWNCommand):
+
+    WHO = 1
+
     @classmethod
     def status(cls, where):
         message = cls(f"*#1*{where}##")

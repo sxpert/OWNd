@@ -5,6 +5,8 @@ import datetime
 from .own_command import OWNCommand
 
 class OWNGatewayCommand(OWNCommand):
+    WHO = 13
+
     def __init__(self, data):
         super().__init__(data)
 

@@ -29,7 +29,7 @@ from .own_message_regexp import (
 from .own_message import OWNMessage
 from .own_signaling import OWNSignaling
 from .own_event import own_event_factory
-from .own_command import OWNCommand
+from .own_command import own_command_factory
 
 
 _MESSAGE_TYPES: list[
@@ -45,10 +45,10 @@ _MESSAGE_TYPES: list[
     ( MSG_RE_NONCE,                   OWNSignaling.own_sig_nonce,           ),
     ( MSG_RE_SHA,                     OWNSignaling.own_sig_sha,             ),
     ( MSG_RE_STATUS,                  own_event_factory,                    ),
-    ( MSG_RE_STATUS_REQUEST,          OWNCommand,   ),
-    ( MSG_RE_DIMENSION_WRITING,       OWNCommand,   ),
+    ( MSG_RE_STATUS_REQUEST,          own_command_factory,                  ),
+    ( MSG_RE_DIMENSION_WRITING,       own_command_factory,                  ),
     ( MSG_RE_DIMENSION_REQUEST,       own_event_factory,                    ),
-    ( MSG_RE_DIMENSION_REQUEST_REPLY, OWNCommand,   ),
+    ( MSG_RE_DIMENSION_REQUEST_REPLY, own_command_factory,                  ),
 ]
 
 #==================================================================================================

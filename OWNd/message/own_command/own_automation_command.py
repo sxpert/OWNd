@@ -1,6 +1,9 @@
 from .own_command import OWNCommand
 
 class OWNAutomationCommand(OWNCommand):
+
+    WHO = 2
+
     @classmethod
     def status(cls, where):
         message = cls(f"*#2*{where}##")

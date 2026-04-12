@@ -9,6 +9,8 @@ class OWNCommand(OWNMessage):
     Dividing this in a subclass provides better clarity
     """
 
+    WHO: int | None = None
+
     @classmethod
     def parse(cls, data: str) -> OWNCommand | None:
         from .own_lighting_command import OWNLightingCommand
