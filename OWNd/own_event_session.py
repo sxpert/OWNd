@@ -9,8 +9,10 @@ from .own_gateway import OWNGateway
 from .own_session import OWNSession
 
 class OWNEventSession(OWNSession):
-    def __init__(self, gateway: OWNGateway | None, logger: Logger | None = None) -> None:
-        super().__init__(gateway=gateway, connection_type="event", logger=logger)
+    # def __init__(self, gateway: OWNGateway, logger: Logger | None = None) -> None:
+    #     super().__init__(gateway, "event", logger)
+    def __init__(self, logger: Logger | None = None) -> None:
+        super().__init__("event", logger)
 
     @classmethod
     async def connect_to_gateway(cls: type[OWNEventSession], gateway: OWNGateway) -> OWNSession:
@@ -23,7 +25,9 @@ class OWNEventSession(OWNSession):
         Returns:
             An active OWNSession instance for the connected gateway
         """
-        connection: OWNEventSession = cls(gateway)
+        # connection: OWNEventSession = cls(gateway)
+        connection: OWNEventSession = cls()
+        connection.gateway = gateway
         await connection.connect()
         return connection
 

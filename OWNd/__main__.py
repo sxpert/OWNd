@@ -162,7 +162,9 @@ if __name__ == "__main__":
     # add the handlers to the logger
     _logger.addHandler(log_stream_handler)
 
-    event_session = OWNEventSession(gateway=None, logger=_logger)
+    # event_session = OWNEventSession(gateway=None, logger=_logger)
+    event_session = OWNEventSession(logger=_logger)
+    
     _arguments: dict[str, str | int | Logger ] = {
         "address": args.address,
         "port": args.port,

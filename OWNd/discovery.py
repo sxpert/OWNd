@@ -288,7 +288,7 @@ async def _get_scpd_details(scpd_location: str) -> DiscoveryInfo:
             await scpd_response.text()
         ).documentElement
 
-        if scpd_xml is None
+        if scpd_xml is None:
             raise RuntimeError(f"ssdp message parsing error")
 
         discovery_info = DiscoveryInfo(

@@ -24,8 +24,13 @@ class OWNSession:
     _stream_reader: asyncio.StreamReader | None
     _stream_writer: asyncio.StreamWriter | None
 
+    _gateway: OWNGateway
+
+    # def __init__(self: OWNSession, 
+    #              gateway: OWNGateway,
+    #              connection_type: str = "test",
+    #              logger: logging.Logger | None = None) -> None:
     def __init__(self: OWNSession, 
-                 gateway: OWNGateway | None,
                  connection_type: str = "test",
                  logger: logging.Logger | None = None) -> None:
         """Initialize the class
@@ -34,8 +39,9 @@ class OWNSession:
         connection_type: used when logging to identify this session - defaults to 'test'
         logger: instance of logging - one will be provided if missing
         """
+        
+        # self._gateway = gateway
 
-        self._gateway = gateway
         self._type = connection_type.lower()
         if logger is not None:
             self._logger = logger
@@ -59,8 +65,6 @@ class OWNSession:
 
     @property
     def log_id(self: OWNSession) -> str:
-        if self._gateway is None:
-            return "[unknown]"
         return self._gateway.log_id
 
     # password is a property inside OWNGateway... right?
@@ -86,6 +90,12 @@ class OWNSession:
     @connection_type.setter
     def connection_type(self, connection_type: str) -> None:
         self._type = connection_type.lower()
+
+    #==============================================================================================
+    #
+    #
+    #
+    #==============================================================================================
 
     @classmethod
     async def test_gateway(cls, gateway: OWNGateway) -> dict[str, bool | str | None] | None:
@@ -122,6 +132,12 @@ class OWNSession:
             return {"Success": not error, "Message": error_message}
 
         return result
+
+    #==============================================================================================
+    #
+    #
+    #
+    #==============================================================================================
 
     async def connect(self) -> dict[str, bool | str | None] | None:
         self._logger.debug("%s Opening %s session.", self._gateway.log_id, self._type)
@@ -210,6 +226,12 @@ class OWNSession:
             self._logger.debug(
                 "%s %s session closed.", self._gateway.log_id, self._type.capitalize()
             )
+
+    #==============================================================================================
+    #
+    #
+    #
+    #==============================================================================================
 
     async def _negotiate(self) -> dict[str, bool | str | None]:
         self._logger.critical("start of the negociation process")
@@ -408,6 +430,12 @@ class OWNSession:
 
         return_data: dict[str, bool | str | None ] = {"Success": not error, "Message": error_message}
         return return_data
+
+    #==============================================================================================
+    #
+    #
+    #
+    #==============================================================================================
 
     def _get_own_password(self, password, nonce, test=False):
         start = True

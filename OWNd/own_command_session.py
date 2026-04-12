@@ -11,19 +11,25 @@ from .message.own_message_factory import message_factory
 
 
 class OWNCommandSession(OWNSession):
-    def __init__(self, gateway: OWNGateway, logger: logging.Logger | None = None) -> None:
-        super().__init__(gateway=gateway, connection_type="command", logger=logger)
+    # def __init__(self, gateway: OWNGateway, logger: logging.Logger | None = None) -> None:
+    #     super().__init__(gateway, "command", logger)
+    def __init__(self, logger: logging.Logger | None = None) -> None:
+        super().__init__("command", logger)
 
     @classmethod
-    async def send_to_gateway(cls, message: str, gateway: OWNGateway) -> OWNSession:
-        connection = cls(gateway)
+    async def send_to_gateway(cls: type[OWNCommandSession], message: str, gateway: OWNGateway) -> OWNSession:
+        # connection: OWNCommandSession = cls(gateway)
+        connection: OWNCommandSession = cls()
+        connection.gateway = gateway
         await connection.connect()
         await connection.send(message)
         return connection
 
     @classmethod
     async def connect_to_gateway(cls: type[OWNCommandSession], gateway: OWNGateway) -> OWNSession:
-        connection: OWNCommandSession = cls(gateway)
+        # connection: OWNCommandSession = cls(gateway)
+        connection: OWNCommandSession = cls()
+        connection.gateway = gateway
         await connection.connect()
         return connection
 
