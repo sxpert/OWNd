@@ -1,6 +1,8 @@
 from .own_event import OWNEvent
 
 class OWNSceneEvent(OWNEvent):
+    WHO = 17
+
     def __init__(self, data):
         super().__init__(data)
 

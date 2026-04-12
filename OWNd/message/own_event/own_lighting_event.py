@@ -3,6 +3,8 @@ from .own_event import OWNEvent
 from re import Match
 
 class OWNLightingEvent(OWNEvent):
+    WHO = 1
+
     def __init__(self, data: str, match: Match[str] | None = None) -> None:
         super().__init__(data, match)
 

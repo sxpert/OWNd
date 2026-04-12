@@ -5,6 +5,8 @@ logger: Logger = getLogger(__name__)
 from .own_event import OWNEvent
 
 class OWNGatewayEvent(OWNEvent):
+    WHO = 13
+
     def __init__(self: OWNGatewayEvent, data: str) -> None:
         super().__init__(data)
 

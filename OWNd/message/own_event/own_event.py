@@ -15,4 +15,5 @@ class OWNEvent(OWNMessage):
     Dividing this in a subclass provides better clarity
     """
 
-    pass
+    WHO: int | None = None
+    

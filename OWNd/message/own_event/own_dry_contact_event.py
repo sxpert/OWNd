@@ -1,6 +1,8 @@
 from .own_event import OWNEvent
 
 class OWNDryContactEvent(OWNEvent):
+    WHO = 25
+
     def __init__(self, data):
         super().__init__(data)
 

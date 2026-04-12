@@ -1,18 +1,33 @@
 from .own_event import OWNEvent
 
 class OWNScenarioEvent(OWNEvent):
+    WHO = 0
+
+    _scenario: int | None
+    _control_panel: str | None 
+
     def __init__(self, data: str) -> None:
         super().__init__(data)
 
-        self._scenario = self._what
+        if self._what is str and self._what.isnumeric():
+            self._scenario = int(self._what)
+        elif self._what is int:
+            self._scenario = self._what 
+        else:
+            raise ValueError(f"WHAT '{self._what}' is not a number - unable to set scenario")
+        
         self._control_panel = self._where
         self._human_readable_log = f"Scenario {self._scenario} from control panel {self._control_panel} has been launched."  # pylint: disable=line-too-long
 
     @property
     def scenario(self) -> int:
-        return self._scenario
+        if self._scenario:
+            return self._scenario
+        raise ValueError(f"SCENARIO should not be None")
 
     @property
     def control_panel(self) -> str:
-        return self._control_panel
+        if self._control_panel:
+            return self._control_panel
+        raise ValueError(f"CONTROL_PANEL should not be None")
 

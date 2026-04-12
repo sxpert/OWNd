@@ -2,6 +2,8 @@ from .own_event import OWNEvent
 
 
 class OWNAutomationEvent(OWNEvent):
+    WHO = 2
+
     def __init__(self, data):
         super().__init__(data)
 

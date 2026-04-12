@@ -1,6 +1,8 @@
 from .own_event import OWNEvent
 
 class OWNEnergyEvent(OWNEvent):
+    WHO = 18
+
     def __init__(self, data):
         super().__init__(data)
 

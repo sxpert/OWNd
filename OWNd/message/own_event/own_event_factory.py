@@ -3,8 +3,6 @@ from __future__ import annotations
 from logging import Logger, getLogger
 logger: Logger = getLogger(__name__)
 
-
-
 from .own_event import OWNEvent
 from .own_scenario_event import OWNScenarioEvent
 from .own_lighting_event import OWNLightingEvent
@@ -21,30 +19,44 @@ from .own_dry_contact_event import OWNDryContactEvent
 
 import re
 
-def _cen_or_dry_contacts(data: str, match: re.Match[str]) -> OWNEvent:
-    _gd = match.groupdict()
-    _where = _gd['where']
-    #_where = re.match(r"^\*.+\*(?P<where>\d+)##$", data).group("where")
-    if _where.startswith("2"):
-        return OWNCENPlusEvent(data)
-    elif _where.startswith("3"):
-        return OWNDryContactEvent(data)
-    return OWNEvent(data, match)
+from ..own_message_factory_type import OWNMsgFactory
+
+from ..own_message import OWNMessage
+class _CENPlus_DryContacts(OWNMsgFactory):
+    WHO = 25
+
+    @classmethod
+    def factory(cls: type[_CENPlus_DryContacts], data: str, match: re.Match[str]) -> OWNEvent | None:
+
+        _gd = match.groupdict()
+        _where = _gd['where']
+        #_where = re.match(r"^\*.+\*(?P<where>\d+)##$", data).group("where")
+        logger.debug(f"CENPlus or DryContacts {_where}")
+
+        if _where.startswith("2"):
+            return OWNCENPlusEvent(data)
+        elif _where.startswith("3"):
+            return OWNDryContactEvent(data)
+        return OWNEvent(data, match)
 
 from collections.abc import Callable
 
-_OWN_EVENT_TYPES: list[ tuple[int, type[OWNEvent] | Callable[[str, re.Match[str]], OWNEvent]] ] = [
-    ( 0, OWNScenarioEvent, ),
-    ( 1, OWNLightingEvent, ),
-    ( 2, OWNAutomationEvent, ),
-    ( 4, OWNHeatingEvent, ),
-    ( 5, OWNAlarmEvent, ),
-    ( 9, OWNAuxEvent, ),
-    ( 13, OWNGatewayEvent, ),
-    ( 15, OWNCENEvent, ),
-    ( 17, OWNSceneEvent, ),
-    ( 18, OWNEnergyEvent, ),
-    ( 25, _cen_or_dry_contacts, ),
+tOWNEvent = type[OWNEvent]
+tOWNMsgFactory = type[OWNMsgFactory]
+tCall = Callable[ [str, re.Match[str]], OWNEvent ]
+
+_OWN_EVENT_TYPES: list[ tOWNEvent | tOWNMsgFactory ] = [
+    OWNScenarioEvent,
+    OWNLightingEvent,
+    OWNAutomationEvent,
+    OWNHeatingEvent,
+    OWNAlarmEvent,
+    OWNAuxEvent,
+    OWNGatewayEvent,
+    OWNCENEvent,
+    OWNSceneEvent,
+    OWNEnergyEvent,
+    _CENPlus_DryContacts,
 ]
 
 
@@ -56,12 +68,21 @@ def own_event_factory(data: str, match: re.Match[str]) -> OWNEvent:
     # assume who is an integer as per the regexp
     _msg_who = int(_gd['who'])
 
-    for _who, _call in _OWN_EVENT_TYPES:
-        if _who == _msg_who:
-            # logger.debug(f"who = {_msg_who} => {_call}")
-            return _call(data, match)
-        pass 
+    for factory in _OWN_EVENT_TYPES:
+        who_value = getattr(factory, 'WHO', None)
+        if who_value is None:
+            raise AttributeError(f"missing WHO attribute in {factory}")
+        if who_value == _msg_who:
+            if issubclass(factory, OWNMsgFactory) and hasattr(factory, 'factory'):
+                factory_func = getattr(factory, 'factory', None) 
+                if callable(factory_func):
+                    _msg =  factory.factory(data, match) 
+                    if _msg is not None:
+                        return _msg # pyright: ignore[reportReturnType]
+                raise RuntimeError(f"Unable to create message for {_gd}")
 
+            if issubclass(factory, OWNMessage):
+                return factory(data, match)
     return OWNEvent(data)
 
     # @classmethod

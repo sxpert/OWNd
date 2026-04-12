@@ -2,6 +2,8 @@ from .own_event import OWNEvent
 
 
 class OWNHeatingEvent(OWNEvent):
+    WHO = 4
+
     def __init__(self, data: str) -> None:
         super().__init__(data)
 

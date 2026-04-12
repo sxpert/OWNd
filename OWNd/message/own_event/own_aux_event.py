@@ -1,6 +1,8 @@
 from .own_event import OWNEvent
 
 class OWNAuxEvent(OWNEvent):
+    WHO = 9
+
     def __init__(self, data):
         super().__init__(data)
 

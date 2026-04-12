@@ -1,7 +1,9 @@
 from .own_event import OWNEvent
 
 class OWNCENEvent(OWNEvent):
-    def __init__(self, data):
+    WHO = 15
+
+    def __init__(self, data) -> None:
         super().__init__(data)
 
         try:
