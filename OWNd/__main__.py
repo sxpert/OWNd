@@ -141,16 +141,22 @@ if __name__ == "__main__":
     # create console handler which logs even debug messages
     log_stream_handler = StreamHandler()
 
-    if args.verbose == 2:
-        log_stream_handler.setLevel(DEBUG)
-    elif args.verbose == 0:
-        log_stream_handler.setLevel(WARNING)
-    else:
-        log_stream_handler.setLevel(INFO)
+    # set debug level
+    _level: int = INFO
+    if args.verbose == 0:
+        _level = WARNING
+    if args.verbose >= 2:
+        _level = DEBUG
+    log_stream_handler.setLevel(_level)
+
+    # add the lines to the debug message
+    _lines: str = ""
+    if args.verbose >= 3:
+        _lines = "- %(filename)s:%(lineno)d "
 
     # create formatter and add it to the handlers
     formatter = Formatter(
-        "%(asctime)s - %(name)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s"
+        f"%(asctime)s - %(name)s - %(levelname)s {_lines}- %(message)s"
     )
     log_stream_handler.setFormatter(formatter)
     # add the handlers to the logger
