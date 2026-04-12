@@ -1,10 +1,27 @@
+from __future__ import annotations
+
+from logging import Logger, getLogger
+logger: Logger = getLogger(__name__)
+
 from .own_event import OWNEvent
+
+from re import Match
+
+MESSAGE_TYPE_ACTIVE_POWER = "active_power"
+MESSAGE_TYPE_ENERGY_TOTALIZER = "energy_totalizer"
+MESSAGE_TYPE_HOURLY_CONSUMPTION = "hourly_consumption"
+MESSAGE_TYPE_DAILY_CONSUMPTION = "daily_consumption"
+MESSAGE_TYPE_MONTHLY_CONSUMPTION = "monthly_consumption"
+MESSAGE_TYPE_CURRENT_DAY_CONSUMPTION = "current_day_partial_consumption"
+MESSAGE_TYPE_CURRENT_MONTH_CONSUMPTION = "current_month_partial_consumption"
 
 class OWNEnergyEvent(OWNEvent):
     WHO = 18
 
-    def __init__(self, data):
-        super().__init__(data)
+
+
+    def __init__(self: OWNEnergyEvent, data: str, match: Match[str] | None = None) -> None:
+        super().__init__(data, match)
 
         if not self._where.startswith("5") and not self._where.startswith("7"):
             return None

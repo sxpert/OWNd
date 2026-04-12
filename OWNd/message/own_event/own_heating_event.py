@@ -1,11 +1,33 @@
+from __future__ import annotations
+
+from logging import Logger, getLogger
+logger: Logger = getLogger(__name__)
+
 from .own_event import OWNEvent
+
+from re import Match
+
+MESSAGE_TYPE_MAIN_TEMPERATURE = "main_temperature"
+MESSAGE_TYPE_MAIN_HUMIDITY = "main_humidity"
+MESSAGE_TYPE_SECONDARY_TEMPERATURE = "secondary_temperature"
+MESSAGE_TYPE_TARGET_TEMPERATURE = "target_temperature"
+MESSAGE_TYPE_LOCAL_OFFSET = "local_offset"
+MESSAGE_TYPE_LOCAL_TARGET_TEMPERATURE = "local_targer_temperature"
+MESSAGE_TYPE_MODE = "hvac_mode"
+MESSAGE_TYPE_MODE_TARGET = "hvac_mode_target"
+MESSAGE_TYPE_ACTION = "hvac_action"
+
+CLIMATE_MODE_OFF = "off"
+CLIMATE_MODE_HEAT = "heat"
+CLIMATE_MODE_COOL = "cool"
+CLIMATE_MODE_AUTO = "auto"
 
 
 class OWNHeatingEvent(OWNEvent):
     WHO = 4
 
-    def __init__(self, data: str) -> None:
-        super().__init__(data)
+    def __init__(self, data: str, match: Match[str] | None = None) -> None:
+        super().__init__(data, match)
 
         self._type = None
 
