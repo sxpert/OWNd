@@ -1,9 +1,14 @@
 
+from sqlite3 import SQLITE_DBCONFIG_LEGACY_FILE_FORMAT
 from urllib.parse import urlparse
 
 from .discovery import find_gateways, get_gateway, get_port
 
 class OWNGateway:
+
+    # gateway type and address
+    _log_id: str
+
     def __init__(self, discovery_info: dict):
         # Attributes potentially provided by user
         self.address = (

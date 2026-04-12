@@ -57,6 +57,12 @@ class OWNSession:
     def gateway(self, gateway: OWNGateway) -> None:
         self._gateway = gateway
 
+    @property
+    def log_id(self: OWNSession) -> str:
+        if self._gateway is None:
+            return "[unknown]"
+        return self._gateway.log_id
+
     # password is a property inside OWNGateway... right?
     #@property
     #def password(self) -> str:
@@ -139,11 +145,7 @@ class OWNSession:
                 ) = await asyncio.open_connection(
                     self._gateway.address, self._gateway.port
                 )
-                self._logger.critical(f"Connected - negociate passwords")
-                self._logger.critical(f"reader {self._stream_reader}")
-                self._logger.critical(f"writer {self._stream_writer}")
                 _success =  await self._negotiate()
-                self._logger.critical(f"success: {_success}")
                 return _success 
             except (ConnectionRefusedError, asyncio.IncompleteReadError):
                 self._logger.warning(
