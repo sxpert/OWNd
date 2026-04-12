@@ -47,8 +47,8 @@ _MESSAGE_TYPES: list[
     ( MSG_RE_STATUS,                  own_event_factory,                    ),
     ( MSG_RE_STATUS_REQUEST,          own_command_factory,                  ),
     ( MSG_RE_DIMENSION_WRITING,       own_command_factory,                  ),
-    ( MSG_RE_DIMENSION_REQUEST,       own_event_factory,                    ),
-    ( MSG_RE_DIMENSION_REQUEST_REPLY, own_command_factory,                  ),
+    ( MSG_RE_DIMENSION_REQUEST,       own_command_factory,                  ),
+    ( MSG_RE_DIMENSION_REQUEST_REPLY, own_event_factory,                    ),
 ]
 
 #==================================================================================================
