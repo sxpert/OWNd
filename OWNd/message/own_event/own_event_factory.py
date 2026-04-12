@@ -34,9 +34,9 @@ class _CENPlus_DryContacts(OWNMsgFactory):
         logger.debug(f"CENPlus or DryContacts {_where}")
 
         if _where.startswith("2"):
-            return OWNCENPlusEvent(data)
+            return OWNCENPlusEvent(data, match)
         elif _where.startswith("3"):
-            return OWNDryContactEvent(data)
+            return OWNDryContactEvent(data, match)
         return OWNEvent(data, match)
 
 from collections.abc import Callable
