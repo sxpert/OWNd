@@ -3,14 +3,21 @@
 """
 import argparse
 import asyncio
-import logging
+from logging import (
+    Formatter,
+    Logger, 
+    StreamHandler, 
+    getLogger, 
+    DEBUG, 
+    INFO, 
+    WARNING )
 
 from .message.own_message_factory import message_factory
 
 from .own_gateway import OWNGateway
 from .own_event_session import OWNEventSession
 
-class DummyLogger (logging.Logger):
+class DummyLogger (Logger):
     def __init__(self: DummyLogger, name: str = '', level: int = 0) -> None:
         pass
     def info(self: DummyLogger, msg: object, *args: object, **kwargs: object) -> None:
@@ -19,7 +26,7 @@ class DummyLogger (logging.Logger):
         pass
 
 
-async def main(arguments: dict, connection: OWNEventSession) -> None:
+async def main(arguments: dict[str, str | int | Logger ], connection: OWNEventSession) -> None:
     """Package entry point!"""
 
     address = (
@@ -42,9 +49,9 @@ async def main(arguments: dict, connection: OWNEventSession) -> None:
         if "serialNumber" in arguments and isinstance(arguments["serialNumber"], str)
         else None
     )
-    logger = (
+    logger: Logger = (
         arguments["logger"]
-        if "logger" in arguments and isinstance(arguments["logger"], logging.Logger)
+        if "logger" in arguments and isinstance(arguments["logger"], Logger)
         else DummyLogger()
     )
 
@@ -67,10 +74,12 @@ async def main(arguments: dict, connection: OWNEventSession) -> None:
     logger.info("Now waiting for events from the gateway (e.g. a cover opening/closing)")
     while True:
         try:
-            logger.debug("wait for message")
-            msg_str: str = await connection.get_next()
+            msg_str: str | None = await connection.get_next()
         except Exception as e:
             logger.exception(e)
+            continue
+
+        if msg_str is None:
             continue
 
         try:
@@ -79,7 +88,7 @@ async def main(arguments: dict, connection: OWNEventSession) -> None:
             logger.exception(e)
             continue
         
-        logger.debug(f"main: recv < {message.__class__.__name__} {message} >")
+        # logger.debug(f"main: recv < {message.__class__.__name__} {message} >")
 
         if message is None:
             continue
@@ -126,29 +135,29 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     # create logger with 'OWNd'
-    _logger = logging.getLogger("OWNd")
-    _logger.setLevel(logging.DEBUG)
+    _logger = getLogger("OWNd")
+    _logger.setLevel(DEBUG)
 
     # create console handler which logs even debug messages
-    log_stream_handler = logging.StreamHandler()
+    log_stream_handler = StreamHandler()
 
     if args.verbose == 2:
-        log_stream_handler.setLevel(logging.DEBUG)
+        log_stream_handler.setLevel(DEBUG)
     elif args.verbose == 0:
-        log_stream_handler.setLevel(logging.WARNING)
+        log_stream_handler.setLevel(WARNING)
     else:
-        log_stream_handler.setLevel(logging.INFO)
+        log_stream_handler.setLevel(INFO)
 
     # create formatter and add it to the handlers
-    formatter = logging.Formatter(
-        "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    formatter = Formatter(
+        "%(asctime)s - %(name)s - %(levelname)s - %(filename)s:%(lineno)d - %(message)s"
     )
     log_stream_handler.setFormatter(formatter)
     # add the handlers to the logger
     _logger.addHandler(log_stream_handler)
 
     event_session = OWNEventSession(gateway=None, logger=_logger)
-    _arguments = {
+    _arguments: dict[str, str | int | Logger ] = {
         "address": args.address,
         "port": args.port,
         "password": args.password,

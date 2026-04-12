@@ -122,7 +122,7 @@ class OWNGateway:
             return await cls.get_first_available_gateway()
 
     @classmethod
-    async def build_from_discovery_info(cls, discovery_info: dict):
+    async def build_from_discovery_info(cls: type[OWNGateway], discovery_info: dict[str, int | str | None ]) -> OWNGateway:
         if (
             ("address" not in discovery_info or discovery_info["address"] is None)
             and "ssdp_location" in discovery_info

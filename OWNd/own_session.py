@@ -25,7 +25,7 @@ class OWNSession:
     _stream_writer: asyncio.StreamWriter | None
 
     def __init__(self: OWNSession, 
-                 gateway: OWNGateway,
+                 gateway: OWNGateway | None,
                  connection_type: str = "test",
                  logger: logging.Logger | None = None) -> None:
         """Initialize the class
