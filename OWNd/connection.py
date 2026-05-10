@@ -698,13 +698,22 @@ class OWNCommandSession(OWNSession):
 
     async def send(self, message, is_status_request: bool = False, attempt: int = 1):
         """Send the attached message on an existing 'command' connection,
-        actively reconnecting it if it had been reset."""
+        actively reconnecting it if it had been reset.
+        the logic here is flawed...
+        """
 
         try:
 
             self._stream_writer.write(str(message).encode())
             await self._stream_writer.drain()
-            raw_response = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
+
+            try:
+                raw_response = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
+            except Exception as e:
+                self._logger.fatal("A fatal error occured while attempting to read from the gateway")
+                self._logger.exception(e)
+                return
+            
             resulting_message = OWNMessage.parse(raw_response.decode())
 
             while not isinstance(resulting_message, OWNSignaling):
