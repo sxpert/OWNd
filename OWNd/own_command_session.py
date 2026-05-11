@@ -68,3 +68,14 @@ class OWNCommandSession(OWNSession):
             await self.send(message=message, is_status_request=is_status_request)
         except Exception:  # pylint: disable=broad-except
             self._logger.exception(f"{self.log_id} Command session crashed.")
+
+
+# Traceback (most recent call last):
+#   File "/home/sxpert/ha-exec/lib/python3.13/site-packages/OWNd/connection.py", line 707, in send
+#     raw_response = await self._stream_reader.readuntil(OWNSession.SEPARATOR)
+#                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+#   File "/usr/lib/python3.13/asyncio/streams.py", line 674, in readuntil
+#     raise exceptions.IncompleteReadError(chunk, None)
+# asyncio.exceptions.IncompleteReadError: 0 bytes read on a total of undefined expected bytes
+
+# During handling of the above exception, another exception occurred:
