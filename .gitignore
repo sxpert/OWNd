@@ -137,3 +137,4 @@ dmypy.json
 
 #Pylint
 .pylintrc
+run.sh

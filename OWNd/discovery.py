@@ -23,14 +23,19 @@ class SSDPMessage:
 
     def __init__(self: SSDPMessage, 
                  version: str ="HTTP/1.1", 
-                 headers: dict[str, str] | None =None) -> None:
+                 headers: dict[str, str] | list[tuple[str, str]] | None =None) -> None:
 
         self.version = version
 
         if headers is None:
             self.headers = []
         else:
-            self.headers = list(headers.items())
+            print(f"headers: {headers}")
+            if isinstance(headers, list):
+                self.headers = headers
+            else:
+                # should be dict
+                self.headers = list(headers.items())
 
         self.headers_dictionary = {}
         for hdr, value in self.headers:

@@ -39,6 +39,8 @@ async def main(arguments: dict[str, str | int | Logger ], connection: OWNEventSe
         if "port" in arguments and isinstance(arguments["port"], int)
         else None
     )
+    if address is not None and port is None:
+        port = 20000
     password = (
         arguments["password"]
         if "password" in arguments and isinstance(arguments["password"], str)
@@ -143,16 +145,17 @@ if __name__ == "__main__":
 
     # set debug level
     _level: int = INFO
-    if args.verbose == 0:
-        _level = WARNING
-    if args.verbose >= 2:
-        _level = DEBUG
-    log_stream_handler.setLevel(_level)
-
-    # add the lines to the debug message
     _lines: str = ""
-    if args.verbose >= 3:
-        _lines = "- %(filename)s:%(lineno)d "
+
+    if args.verbose is not None:
+        if args.verbose == 0:
+            _level = WARNING
+        if args.verbose >= 2:
+            _level = DEBUG
+        # add the lines to the debug message
+        if args.verbose >= 3:
+            _lines = "- %(filename)s:%(lineno)d "
+    log_stream_handler.setLevel(_level)
 
     # create formatter and add it to the handlers
     formatter = Formatter(

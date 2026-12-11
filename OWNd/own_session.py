@@ -25,7 +25,7 @@ class OWNSession:
     _stream_reader: asyncio.StreamReader | None
     _stream_writer: asyncio.StreamWriter | None
 
-    _gateway: OWNGateway
+    _gateway: OWNGateway | None
 
     # def __init__(self: OWNSession, 
     #              gateway: OWNGateway,
@@ -41,7 +41,7 @@ class OWNSession:
         logger: instance of logging - one will be provided if missing
         """
         
-        # self._gateway = gateway
+        self._gateway = None
 
         self._type = connection_type.lower()
         if logger is not None:
@@ -226,9 +226,11 @@ class OWNSession:
             await self._stream_writer.wait_closed()
         try:
             if self._logger:
-                self._logger.debug(
-                    "%s %s session closed.", self._gateway.log_id, self._type.capitalize()
-                )
+
+                if self._gateway:
+                    self._logger.debug(f"{self._gateway.log_id} - {self._type.capitalize()} session closed.")
+                else:
+                    self._logger.debug(f"{self._type.capitalize()} - there was no gateway to close")
         except Exception as e:
             # don't care about not being able to display the debug message
             self._logger.exception(e)
