@@ -15,6 +15,9 @@ from .own_gateway import OWNGateway
 
 from .message.own_message_factory import message_factory
 
+class MissingGatewayError(Exception):
+    pass
+
 
 class OWNSession:
     """Connection to OpenWebNet gateway"""
@@ -58,7 +61,9 @@ class OWNSession:
 
     @property
     def gateway(self) -> OWNGateway:
-        return self._gateway
+        if self._gateway:
+            return self._gateway
+        raise MissingGatewayError()
 
     @gateway.setter
     def gateway(self, gateway: OWNGateway) -> None:
