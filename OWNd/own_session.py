@@ -63,6 +63,7 @@ class OWNSession:
     #              connection_type: str = "test",
     #              logger: logging.Logger | None = None) -> None:
     def __init__(self: OWNSession, 
+                 gateway: OWNGateway | None = None,
                  connection_type: str = "test",
                  logger: logging.Logger | None = None) -> None:
         """Initialize the class
@@ -72,7 +73,7 @@ class OWNSession:
         logger: instance of logging - one will be provided if missing
         """
         
-        self._gateway = None
+        self._gateway = gateway
 
         self._type = connection_type.lower()
         self._logger = logger if logger is not None else logging.getLogger(__name__)

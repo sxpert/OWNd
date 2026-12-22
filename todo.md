@@ -7,7 +7,7 @@ public behavior as well as fixing the reconnect failures.
 
 ## Restore the public API
 
-- [ ] Restore `OWNd.connection` exports: `OWNGateway`, `OWNSession`,
+- [x] Restore `OWNd.connection` exports: `OWNGateway`, `OWNSession`,
   `OWNEventSession` and `OWNCommandSession`. Preserve legacy positional and
   keyword constructor arguments, including `gateway` and `logger`, while
   retaining the new implementation internally.

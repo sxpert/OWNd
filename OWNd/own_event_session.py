@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from logging import Logger, getLogger
-logger: Logger = getLogger(__name__)
+_logger: Logger = getLogger(__name__)
 
 import asyncio
 
@@ -11,8 +11,10 @@ from .own_session import OWNSession, SessionClosedError, SessionConnectionError
 class OWNEventSession(OWNSession):
     # def __init__(self, gateway: OWNGateway, logger: Logger | None = None) -> None:
     #     super().__init__(gateway, "event", logger)
-    def __init__(self, logger: Logger | None = None) -> None:
-        super().__init__("event", logger)
+    def __init__(self, 
+                 gateway: OWNGateway | None = None,
+                 logger: Logger | None = None) -> None:
+        super().__init__(gateway = gateway, connection_type = "event", logger = logger)
 
     @classmethod
     async def connect_to_gateway(cls: type[OWNEventSession], gateway: OWNGateway) -> OWNSession:

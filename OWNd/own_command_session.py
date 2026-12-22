@@ -31,8 +31,10 @@ class OWNCommandSession(OWNSession):
     RESPONSE_TIMEOUT = 15
     # def __init__(self, gateway: OWNGateway, logger: logging.Logger | None = None) -> None:
     #     super().__init__(gateway, "command", logger)
-    def __init__(self, logger: logging.Logger | None = None) -> None:
-        super().__init__("command", logger)
+    def __init__(self,
+                 gateway: OWNGateway | None = None, 
+                 logger: logging.Logger | None = None) -> None:
+        super().__init__(gateway = gateway, connection_type = "command", logger = logger)
         self._send_lock = asyncio.Lock()
 
     @classmethod

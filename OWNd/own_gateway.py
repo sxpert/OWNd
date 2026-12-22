@@ -30,9 +30,9 @@ class OWNGateway:
 
         self.address = discovery_info.address
         if discovery_info.password:
-            self.password = discovery_info.password
+            self._password = discovery_info.password
         else:
-            self.password = None
+            self._password = None
         
         # Attributes retrieved from SSDP discovery
         self.ssdp_location = discovery_info.ssdp_location
