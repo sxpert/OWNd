@@ -1,10 +1,12 @@
 from .own_event import OWNEvent
 
+from re import Match
+
 class OWNCENEvent(OWNEvent):
     WHO = 15
 
-    def __init__(self, data) -> None:
-        super().__init__(data)
+    def __init__(self, data: str, match: Match[str] | None = None) -> None:
+        super().__init__(data, match)
 
         try:
             self._state = self._what_param[0]

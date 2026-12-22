@@ -1,11 +1,13 @@
 from .own_event import OWNEvent
 
+from re import Match
+
 
 class OWNAutomationEvent(OWNEvent):
     WHO = 2
 
-    def __init__(self, data):
-        super().__init__(data)
+    def __init__(self, data: str, match: Match[str] | None = None) -> None:
+        super().__init__(data, match)
 
         self._state = None
         self._position = None

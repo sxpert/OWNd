@@ -23,6 +23,11 @@ dependencies = [
     "python-dateutil",
 ]
 
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
 [project.urls]
 Repository = "https://github.com/anotherjulien/OWNd"
 

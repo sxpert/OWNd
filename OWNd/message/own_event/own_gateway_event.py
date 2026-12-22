@@ -1,14 +1,17 @@
+import datetime
 from logging import Logger, getLogger
 
 logger: Logger = getLogger(__name__)
 
 from .own_event import OWNEvent
 
+from re import Match
+
 class OWNGatewayEvent(OWNEvent):
     WHO = 13
 
-    def __init__(self: OWNGatewayEvent, data: str) -> None:
-        super().__init__(data)
+    def __init__(self: OWNGatewayEvent, data: str, match: Match[str] | None = None) -> None:
+        super().__init__(data, match)
 
         self._year = None
         self._month = None
@@ -34,7 +37,7 @@ class OWNGatewayEvent(OWNEvent):
         self._kernel_version = None
         self._distribution_version = None
 
-        logger.error(f"{self.__class__.__name__} {self._raw}")
+        logger.debug(f"{self.__class__.__name__} {self._raw}")
 
         if self._dimension == 0:
             self._hour = self._dimension_value[0]
@@ -125,7 +128,7 @@ class OWNGatewayEvent(OWNEvent):
             self._month = self._dimension_value[6]
             self._year = self._dimension_value[7]
             self._datetime = datetime.datetime.fromisoformat(
-                f"{self._year}-{self._month}-{self._day}*{self._hour}:{self._minute}:{self._second}{self._timezone}"  # pylint: disable=line-too-long
+                f"{self._year}-{self._month}-{self._day}T{self._hour}:{self._minute}:{self._second}{self._timezone}"  # pylint: disable=line-too-long
             )
             self._human_readable_log = (
                 f"Gateway's internal datetime is: {self._datetime}."
@@ -142,3 +145,65 @@ class OWNGatewayEvent(OWNEvent):
             self._human_readable_log = (
                 f"Gateway's distribution version is: {self._distribution_version}."
             )
+
+    @property
+    def time(self) -> str | None:
+        """Gateway's internal time (dimension 0)."""
+        if self._hour is None:
+            return None
+        return f"{self._hour}:{self._minute}:{self._second}"
+
+    @property
+    def timezone(self) -> str | None:
+        """Gateway's internal timezone (dimension 0)."""
+        return self._timezone
+
+    @property
+    def date(self) -> datetime.date | None:
+        """Gateway's internal date (dimension 1)."""
+        return self._date
+
+    @property
+    def datetime(self) -> datetime.datetime | None:
+        """Gateway's internal datetime (dimension 22)."""
+        return self._datetime
+
+    @property
+    def ip_address(self) -> str | None:
+        """Gateway's IP address (dimension 10)."""
+        return self._ip_address
+
+    @property
+    def netmask(self) -> str | None:
+        """Gateway's netmask (dimension 11)."""
+        return self._netmask
+
+    @property
+    def mac_address(self) -> str | None:
+        """Gateway's MAC address (dimension 12)."""
+        return self._mac_address
+
+    @property
+    def device_type(self) -> str | None:
+        """Gateway's device type (dimension 15)."""
+        return self._device_type
+
+    @property
+    def firmware_version(self) -> str | None:
+        """Gateway's firmware version (dimension 16)."""
+        return self._firmware_version
+
+    @property
+    def uptime(self) -> datetime.timedelta | None:
+        """Gateway's uptime (dimension 19)."""
+        return self._uptime
+
+    @property
+    def kernel_version(self) -> str | None:
+        """Gateway's kernel version (dimension 23)."""
+        return self._kernel_version
+
+    @property
+    def distribution_version(self) -> str | None:
+        """Gateway's distribution version (dimension 24)."""
+        return self._distribution_version

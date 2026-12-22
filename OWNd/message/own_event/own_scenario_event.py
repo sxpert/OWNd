@@ -1,18 +1,20 @@
 from .own_event import OWNEvent
 
+from re import Match
+
 class OWNScenarioEvent(OWNEvent):
     WHO = 0
 
     _scenario: int | None
     _control_panel: str | None 
 
-    def __init__(self, data: str) -> None:
-        super().__init__(data)
+    def __init__(self, data: str, match: Match[str] | None = None) -> None:
+        super().__init__(data, match)
 
-        if self._what is str and self._what.isnumeric():
+        if isinstance(self._what, str) and self._what.isnumeric():
             self._scenario = int(self._what)
-        elif self._what is int:
-            self._scenario = self._what 
+        elif isinstance(self._what, int):
+            self._scenario = self._what
         else:
             raise ValueError(f"WHAT '{self._what}' is not a number - unable to set scenario")
         
@@ -21,7 +23,7 @@ class OWNScenarioEvent(OWNEvent):
 
     @property
     def scenario(self) -> int:
-        if self._scenario:
+        if self._scenario is not None:
             return self._scenario
         raise ValueError(f"SCENARIO should not be None")
 

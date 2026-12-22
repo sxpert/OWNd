@@ -1,10 +1,12 @@
 from .own_event import OWNEvent
 
+from re import Match
+
 class OWNSceneEvent(OWNEvent):
     WHO = 17
 
-    def __init__(self, data):
-        super().__init__(data)
+    def __init__(self, data: str, match: Match[str] | None = None) -> None:
+        super().__init__(data, match)
 
         self._scene = self._where
         self._state = self._what

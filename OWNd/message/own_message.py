@@ -8,11 +8,12 @@ LOGGER: Logger = getLogger(__name__)
 from re import Pattern, Match
 from collections.abc import Callable
 
+from .own_exceptions import InvalidMessageError
 from .own_message_regexp import (
-    MSG_RE_STATUS,                 
-    MSG_RE_STATUS_REQUEST,         
-    MSG_RE_DIMENSION_WRITING,      
-    MSG_RE_DIMENSION_REQUEST,      
+    MSG_RE_STATUS,
+    MSG_RE_STATUS_REQUEST,
+    MSG_RE_DIMENSION_WRITING,
+    MSG_RE_DIMENSION_REQUEST,
     MSG_RE_DIMENSION_REQUEST_REPLY,
 )
 
@@ -257,6 +258,10 @@ class OWNMessage:
             if _m is not None and _func is not None:
                 self._match = _m
                 _: bool = _func(self)
+                break
+
+        if not self._is_valid_message:
+            raise InvalidMessageError(self._raw)
 
     @property
     def is_event(self: OWNMessage) -> bool:
@@ -296,10 +301,11 @@ class OWNMessage:
     def interface(self: OWNMessage) -> str | None:
         """The 'where' parameter corresponding to the bus interface of the subject of this message"""
         if ( (self._who in [1, 2, 15]) and
-             (self._where_param is list) and
-             (len(self._where_param) > 0) and
+             isinstance(self._where_param, list) and
+             (len(self._where_param) > 1) and
              (self._where_param[0] == "4") ):
             return self._where_param[1]
+        return None
 
     @property
     def dimension(self: OWNMessage) -> int:
@@ -421,13 +427,9 @@ class OWNMessage:
 
     @property
     def area(self) -> int:
-        if self.is_group and (self._where is not None):
+        if self.is_area and (self._where is not None):
             return self.WHERE_AREAS.index(self._where)
         raise ValueError(f"WHERE is not an area {self._where} - use is_area to check first")
-        # if self.is_area:
-        #     return 10 if self._where == "100" else int(self._where)
-        # else:
-        #     return None
 
     def __repr__(self) -> str:
         return self._raw

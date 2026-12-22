@@ -23,6 +23,7 @@ class OWNSignaling(OWNMessage):
         self._human_readable_log = data
         self._nonce = None
         self._sha_version = None
+        self._is_valid_message = True
 
     #----------------------------------------------------------------------------------------------
     #
