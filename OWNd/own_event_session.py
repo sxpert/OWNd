@@ -3,10 +3,10 @@ from __future__ import annotations
 from logging import Logger, getLogger
 logger: Logger = getLogger(__name__)
 
-from asyncio import sleep, IncompleteReadError
+import asyncio
 
 from .own_gateway import OWNGateway
-from .own_session import OWNSession
+from .own_session import OWNSession, SessionClosedError, SessionConnectionError
 
 class OWNEventSession(OWNSession):
     # def __init__(self, gateway: OWNGateway, logger: Logger | None = None) -> None:
@@ -35,29 +35,31 @@ class OWNEventSession(OWNSession):
         msg_str: str = await self._recv()
         return msg_str
        
-    async def get_next(self) -> str | None:
-        """
-        Acts as an entry point to read messages on the event bus.
-        It will read one frame and return it as an OWNMessage object
-        """
-        try:
-        
-            return await self._get_next()
-        
-        except IncompleteReadError:
-            self._logger.warning(f"{self.log_id} Connection interrupted, reconnecting...")
-            await self.connect()
-            return None
-        except AttributeError:
-            self._logger.exception(f"{self.log_id} Received data could not be parsed into a message:")
-            await sleep(0)
-            return None
-        except ConnectionError:
-            self._logger.exception(f"{self.log_id} Connection error:")
-            await sleep(0)
-            return None
-        except Exception as e:
-            self._logger.exception(e)  
-            self._logger.exception(f"{self.log_id} Event session crashed.")
-            await sleep(0)
-            return None
+    async def get_next(self) -> str:
+        """Return the next frame, reconnecting after transient disconnections."""
+        failures = 0
+        while True:
+            if self._closed:
+                raise SessionClosedError("Session has been closed")
+            if not self._connected:
+                try:
+                    await self.connect(_reconnecting=True)
+                except SessionConnectionError as err:
+                    delay = min(self.BACKOFF_MAX, self.BACKOFF_INITIAL * 2 ** failures)
+                    failures = min(failures + 1, 16)
+                    self._logger.warning("%s; retrying in %ss", err, delay)
+                    await self._wait_retry(delay)
+                    continue
+            try:
+                return await self._get_next()
+            except asyncio.CancelledError:
+                await self._disconnect()
+                raise
+            except (OSError, EOFError, asyncio.IncompleteReadError, SessionConnectionError) as err:
+                if self._closed:
+                    raise SessionClosedError("Session has been closed") from err
+                self._logger.warning("%s Event connection interrupted: %s", self.log_id, err)
+                await self._disconnect()
+                delay = min(self.BACKOFF_MAX, self.BACKOFF_INITIAL * 2 ** failures)
+                failures = min(failures + 1, 16)
+                await self._wait_retry(delay)

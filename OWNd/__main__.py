@@ -1,6 +1,8 @@
 """ OWNd entry point when running it directly from CLI
 (as opposed to imported into another project)
 """
+from __future__ import annotations
+
 import argparse
 import asyncio
 from logging import (
@@ -16,6 +18,7 @@ from .message.own_message_factory import message_factory
 
 from .own_gateway import OWNGateway
 from .own_event_session import OWNEventSession
+from .own_session import SessionError
 
 class DummyLogger (Logger):
     def __init__(self: DummyLogger, name: str = '', level: int = 0) -> None:
@@ -76,12 +79,12 @@ async def main(arguments: dict[str, str | int | Logger ], connection: OWNEventSe
     logger.info("Now waiting for events from the gateway (e.g. a cover opening/closing)")
     while True:
         try:
-            msg_str: str | None = await connection.get_next()
+            msg_str: str = await connection.get_next()
+        except SessionError:
+            logger.exception("Event session stopped")
+            raise
         except Exception as e:
             logger.exception(e)
-            continue
-
-        if msg_str is None:
             continue
 
         try:

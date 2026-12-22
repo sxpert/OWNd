@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import re
 
 from ..own_message import OWNMessage
@@ -61,11 +63,13 @@ class OWNCommand(OWNMessage):
             elif _who == 24:
                 return cls(data)
             elif _who == 25:
-                _where = re.match(r"^\*.+\*(?P<where>\d+)##$", data).group("where")
-                if _where.startswith("2"):
-                    return cls(data)
-                elif _where.startswith("3"):
-                    return OWNDryContactCommand(data)
+                _match = re.match(r"^\*.+\*(?P<where>\d+)##$", data)
+                if _match is not None:
+                    _where = _match.group("where")
+                    if _where.startswith("2"):
+                        return cls(data)
+                    elif _where.startswith("3"):
+                        return OWNDryContactCommand(data)
             elif _who > 1000:
                 return cls(data)
 

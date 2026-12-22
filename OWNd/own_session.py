@@ -1,5 +1,7 @@
 """ This module handles TCP connections to the OpenWebNet gateway """
 
+from __future__ import annotations
+
 import asyncio
 import hmac
 import hashlib
@@ -19,10 +21,36 @@ class MissingGatewayError(Exception):
     pass
 
 
+class SessionError(Exception):
+    """A session could not be established or used."""
+
+
+class SessionConnectionError(SessionError, OSError):
+    """The gateway could not be reached or the connection was interrupted."""
+
+
+class SessionNegotiationError(SessionError):
+    """The gateway refused or failed session negotiation."""
+
+
+class SessionAuthenticationError(SessionNegotiationError):
+    """The gateway rejected or requires authentication."""
+
+
+class SessionClosedError(SessionError):
+    """The session was closed by its caller."""
+
+
 class OWNSession:
     """Connection to OpenWebNet gateway"""
 
     SEPARATOR = "##".encode()
+    CONNECT_TIMEOUT = 10
+    NEGOTIATION_TIMEOUT = 15
+    CLOSE_TIMEOUT = 5
+    RETRY_LIMIT = 5
+    BACKOFF_INITIAL = 1
+    BACKOFF_MAX = 30
 
     # annotations for stream reader/writer:
     _stream_reader: asyncio.StreamReader | None
@@ -47,17 +75,15 @@ class OWNSession:
         self._gateway = None
 
         self._type = connection_type.lower()
-        if logger is not None:
-            self._logger = logger
-        else:
-            # obtain a default logger
-            self._logger = logging.getLogger(__name__)
-            self._logger.critical(f"using default logger")
+        self._logger = logger if logger is not None else logging.getLogger(__name__)
 
 
         # init them to None:
         self._stream_reader = None
         self._stream_writer = None
+        self._connected = False
+        self._closed = False
+        self._closed_event = asyncio.Event()
 
     @property
     def gateway(self) -> OWNGateway:
@@ -71,7 +97,7 @@ class OWNSession:
 
     @property
     def log_id(self: OWNSession) -> str:
-        return self._gateway.log_id
+        return self.gateway.log_id
 
     # password is a property inside OWNGateway... right?
     #@property
@@ -110,35 +136,14 @@ class OWNSession:
         return await connection.test_connection()
 
     async def test_connection(self) -> dict[str, bool | str | None] | None:
-        retry_count = 0
-        retry_timer = 1
-
-        while True:
-            try:
-                if retry_count > 2:
-                    self._logger.error(f"{self._gateway.log_id} Test session connection still refused after 3 attempts.")
-                    return None
-                (self._stream_reader, self._stream_writer,) = (
-                    await asyncio.open_connection(self._gateway.address, self._gateway.port)
-                )
-                break
-            except ConnectionRefusedError:
-                self._logger.warning(f"{self._gateway.log_id} Test session connection refused, retrying in {retry_timer}s.")
-                await asyncio.sleep(retry_timer)
-                retry_count += 1
-                retry_timer *= 2
-
         try:
-            result = await self._negotiate()
+            return await self.connect()
+        except SessionAuthenticationError as err:
+            return {"Success": False, "Message": str(err)}
+        except SessionNegotiationError as err:
+            return {"Success": False, "Message": str(err)}
+        finally:
             await self.close()
-        except ConnectionResetError:
-            error = True
-            error_message = "password_retry"
-            self._logger.error(f"{self._gateway.log_id} Negotiation reset while opening {self._type} session. Wait 60 seconds before retrying.")
-
-            return {"Success": not error, "Message": error_message}
-
-        return result
 
     #==============================================================================================
     #
@@ -146,52 +151,52 @@ class OWNSession:
     #
     #==============================================================================================
 
-    async def connect(self) -> dict[str, bool | str | None] | None:
-        self._logger.debug("%s Opening %s session.", self._gateway.log_id, self._type)
-
-        retry_count = 0
-        retry_timer = 1
-
-        while True:
+    async def connect(self, *, _reconnecting: bool = False) -> dict[str, bool | str | None]:
+        gateway = self.gateway
+        if not _reconnecting:
+            self._closed = False
+            self._closed_event.clear()
+        if self._closed:
+            raise SessionClosedError("Session has been closed")
+        await self._disconnect()
+        for attempt in range(self.RETRY_LIMIT):
             try:
-                if retry_count > 4:
-                    self._logger.error(
-                        "%s %s session connection still refused after 5 attempts.",
-                        self._gateway.log_id,
-                        self._type.capitalize(),
-                    )
-                    return None
-                self._logger.critical(f"attempting connection")
-                (
-                    self._stream_reader,
-                    self._stream_writer,
-                ) = await asyncio.open_connection(
-                    self._gateway.address, self._gateway.port
+                if self._closed:
+                    raise SessionClosedError("Session has been closed")
+                self._stream_reader, self._stream_writer = await asyncio.wait_for(
+                    asyncio.open_connection(gateway.address, gateway.port),
+                    timeout=self.CONNECT_TIMEOUT,
                 )
-                _success =  await self._negotiate()
-                return _success 
-            except (ConnectionRefusedError, asyncio.IncompleteReadError):
+                result = await asyncio.wait_for(
+                    self._negotiate(), timeout=self.NEGOTIATION_TIMEOUT
+                )
+                if self._closed:
+                    raise SessionClosedError("Session has been closed")
+                if result.get("Success") is not True:
+                    reason = str(result.get("Message") or "negotiation_failed")
+                    if reason in ("password_required", "password_error"):
+                        raise SessionAuthenticationError(reason)
+                    raise SessionNegotiationError(reason)
+                self._connected = True
+                return result
+            except (OSError, EOFError, asyncio.IncompleteReadError, asyncio.TimeoutError) as err:
+                await self._disconnect()
+                if self._closed:
+                    raise SessionClosedError("Session has been closed") from err
+                if attempt + 1 == self.RETRY_LIMIT:
+                    raise SessionConnectionError(
+                        f"{gateway.log_id} {self._type} connection failed after {self.RETRY_LIMIT} attempts"
+                    ) from err
+                delay = min(self.BACKOFF_MAX, self.BACKOFF_INITIAL * 2 ** attempt)
                 self._logger.warning(
-                    "%s %s session connection refused, retrying in %ss.",
-                    self._gateway.log_id,
-                    self._type.capitalize(),
-                    retry_timer,
+                    "%s %s connection failed (%s); retrying in %ss",
+                    gateway.log_id, self._type, err, delay,
                 )
-                await asyncio.sleep(retry_timer)
-                retry_count += 1
-                retry_timer = retry_count * 2
-            except ConnectionResetError:
-                self._logger.warning(
-                    "%s %s session connection reset, retrying in 60s.",
-                    self._gateway.log_id,
-                    self._type.capitalize(),
-                )
-                await asyncio.sleep(60)
-                retry_count += 1
-            except Exception as e:
-                self._logger.error(f"UNTRAPPED EXCEPTION")
-                self._logger.exception(e)
-                await asyncio.sleep(0)
+                await self._wait_retry(delay)
+            except BaseException:
+                await self._disconnect()
+                raise
+        raise SessionConnectionError("No connection attempts configured")
 
 
     async def _send(self: OWNSession, data: bytes | str) -> int:
@@ -207,9 +212,7 @@ class OWNSession:
             self._stream_writer.write(raw_data)
             await self._stream_writer.drain()
             return len(raw_data)
-        self._logger.error(f"Unable to send {raw_data}, no self._stream_writer")
-        await asyncio.sleep(0)
-        return -1
+        raise SessionConnectionError("Cannot send without an open stream")
 
     async def _recv(self: OWNSession) -> str:
         if self._stream_reader:
@@ -217,28 +220,33 @@ class OWNSession:
             self._logger.debug(f"< {raw_data}")
             return raw_data.decode()
         
-        self._logger.error(f"Unable to receive data, no self._stream_reader")
-        await asyncio.sleep(0)
-        return ''
+        raise SessionConnectionError("Cannot receive without an open stream")
 
 
     async def close(self: OWNSession) -> None:
         """Closes the connection to the OpenWebNet gateway"""
+        self._closed = True
+        self._closed_event.set()
+        await self._disconnect()
 
-        # this method may be invoked on an empty instance of OWNSession, so be robust against Nones:
-        if self._stream_writer is not None:
-            self._stream_writer.close()
-            await self._stream_writer.wait_closed()
+    async def _wait_retry(self, delay: float) -> None:
         try:
-            if self._logger:
+            await asyncio.wait_for(self._closed_event.wait(), timeout=delay)
+        except asyncio.TimeoutError:
+            return
+        raise SessionClosedError("Session has been closed")
 
-                if self._gateway:
-                    self._logger.debug(f"{self._gateway.log_id} - {self._type.capitalize()} session closed.")
-                else:
-                    self._logger.debug(f"{self._type.capitalize()} - there was no gateway to close")
-        except Exception as e:
-            # don't care about not being able to display the debug message
-            self._logger.exception(e)
+    async def _disconnect(self) -> None:
+        self._connected = False
+        writer = self._stream_writer
+        self._stream_reader = None
+        self._stream_writer = None
+        if writer is not None:
+            writer.close()
+            try:
+                await asyncio.wait_for(writer.wait_closed(), timeout=self.CLOSE_TIMEOUT)
+            except (OSError, asyncio.TimeoutError) as err:
+                self._logger.debug("Error closing %s session: %s", self._type, err)
 
     #==============================================================================================
     #
@@ -247,11 +255,12 @@ class OWNSession:
     #==============================================================================================
 
     async def _negotiate(self: OWNSession) -> dict[str, bool | str | None]:
-        self._logger.critical("start of the negociation process")
-
         type_id = 0 if self._type == "command" else 1
         error = False
         error_message = None
+
+        if self._gateway is None:
+            raise RuntimeError("No gateway")
 
         self._logger.debug(
             "%s Negotiating %s session.", self._gateway.log_id, self._type
@@ -261,16 +270,8 @@ class OWNSession:
 
         msg_str: str = await self._recv()
         resulting_message = message_factory(msg_str)
-        if isinstance(resulting_message, OWNSignaling):
-            # self._logger.debug("%s Reply: `%s`", self._gateway.log_id, resulting_message)
-
-
-            if resulting_message.is_nack():
-                self._logger.error(
-                    "%s Error while opening %s session.", self._gateway.log_id, self._type
-                )
-                error = True
-                error_message = "connection_refused"
+        if not isinstance(resulting_message, OWNSignaling) or not resulting_message.is_ack():
+            return {"Success": False, "Message": "connection_refused"}
 
         msg_str = await self._recv()
         resulting_message = message_factory(msg_str)
@@ -380,24 +381,17 @@ class OWNSession:
                                             self._gateway.log_id,
                                             self._type,
                                         )
+                                else:
+                                    error = True
+                                    error_message = "negotiation_failed"
                             else:
-                                self._logger.error("")
-                        except asyncio.IncompleteReadError:
-                            error = True
-                            error_message = "password_error"
-                            self._logger.error(
-                                "%s Password error while opening %s session.",
-                                self._gateway.log_id,
-                                self._type,
-                            )
-                        except asyncio.TimeoutError:
-                            error = True
-                            error_message = "password_error"
-                            self._logger.error(
-                                "%s Password timeout error while opening %s session.",
-                                self._gateway.log_id,
-                                self._type,
-                            )
+                                error = True
+                                error_message = "negotiation_failed"
+                        except (asyncio.IncompleteReadError, asyncio.TimeoutError):
+                            raise
+                    else:
+                        error = True
+                        error_message = "negotiation_failed"
             elif resulting_message.is_nonce():
                 self._logger.debug(
                     "%s Received nonce: `%s`", self._gateway.log_id, resulting_message
@@ -427,8 +421,12 @@ class OWNSession:
                                 self._gateway.log_id,
                                 self._type.capitalize(),
                             )
+                        else:
+                            error = True
+                            error_message = "negotiation_failed"
                     else: 
-                        self._logger.error(f"got {resulting_message.__class__.__name__} instead of the expected OWNSignaling")
+                        error = True
+                        error_message = "negotiation_failed"
                 else:
                     error = True
                     error_message = "password_error"
@@ -444,6 +442,9 @@ class OWNSession:
                     self._gateway.log_id,
                     self._type.capitalize(),
                 )
+            else:
+                error = True
+                error_message = "negotiation_failed"
         else:
             error = True
             error_message = "negotiation_failed"

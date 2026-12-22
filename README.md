@@ -37,3 +37,23 @@ python3 -m OWNd --address <IP address> --port <PORT> --password <PASS> --mac <MA
 ```
 
 Note that all these details can be retrieved using bTICINO Home+Project Android application.
+
+## Session recovery and command delivery
+
+Event and command sessions are separate. An event session reconnects after a
+transient disconnection with capped backoff and reopens monitor mode. A quiet
+connected event session is left open. Events missed during an outage cannot be
+recovered by OWNd; the application must refresh device state after reconnecting.
+
+A command is sent only once. A NACK raises `CommandRejectedError`; a connection
+failure or timeout after sending raises `CommandDeliveryUncertainError`, since
+the gateway may already have executed it. OWNd closes that command connection
+and reconnects for the next command; it does not automatically replay the
+uncertain command. Connection and negotiation failures are reported through
+`SessionError` subclasses, including `SessionAuthenticationError`.
+Applications must handle these failures and supervise their workers.
+
+Call `close()` when finished and cancel/await outstanding tasks during shutdown.
+This checkout is not yet a drop-in replacement for the legacy MyHOME
+integration: its public imports, message types and integration-side recovery
+still need the work listed in [todo.md](todo.md).
