@@ -7,20 +7,7 @@ from .own_event import OWNEvent
 
 from re import Match
 
-MESSAGE_TYPE_MAIN_TEMPERATURE = "main_temperature"
-MESSAGE_TYPE_MAIN_HUMIDITY = "main_humidity"
-MESSAGE_TYPE_SECONDARY_TEMPERATURE = "secondary_temperature"
-MESSAGE_TYPE_TARGET_TEMPERATURE = "target_temperature"
-MESSAGE_TYPE_LOCAL_OFFSET = "local_offset"
-MESSAGE_TYPE_LOCAL_TARGET_TEMPERATURE = "local_targer_temperature"
-MESSAGE_TYPE_MODE = "hvac_mode"
-MESSAGE_TYPE_MODE_TARGET = "hvac_mode_target"
-MESSAGE_TYPE_ACTION = "hvac_action"
-
-CLIMATE_MODE_OFF = "off"
-CLIMATE_MODE_HEAT = "heat"
-CLIMATE_MODE_COOL = "cool"
-CLIMATE_MODE_AUTO = "auto"
+from ..common.heating import *
 
 
 class OWNHeatingEvent(OWNEvent):
@@ -30,6 +17,8 @@ class OWNHeatingEvent(OWNEvent):
         super().__init__(data, match)
 
         self._type = None
+
+        assert (self._where is not None)        
 
         self._zone = (
             int(self._where[1:]) if self._where.startswith("#") else int(self._where)
@@ -119,7 +108,7 @@ class OWNHeatingEvent(OWNEvent):
             if (
                 self._type == MESSAGE_TYPE_MODE
                 and self._what_param
-                and self._what_param[0] is not None
+                # and self._what_param[0] is not None
             ):
                 self._type = MESSAGE_TYPE_MODE_TARGET
                 self._set_temperature = float(

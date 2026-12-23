@@ -1,5 +1,6 @@
 from .own_command import OWNCommand
 
+from ..common.lighting import *
 
 class OWNLightingCommand(OWNCommand):
 

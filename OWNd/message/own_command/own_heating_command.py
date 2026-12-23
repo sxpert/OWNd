@@ -1,5 +1,7 @@
 from .own_command import OWNCommand
 
+from ..common.heating import *
+
 class OWNHeatingCommand(OWNCommand):
     WHO = 4
 

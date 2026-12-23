@@ -11,7 +11,7 @@ public behavior as well as fixing the reconnect failures.
   `OWNEventSession` and `OWNCommandSession`. Preserve legacy positional and
   keyword constructor arguments, including `gateway` and `logger`, while
   retaining the new implementation internally.
-- [ ] Re-export the legacy classes and constants from `OWNd.message`. Include
+- [x] Re-export the legacy classes and constants from `OWNd.message`. Include
   every name imported by MyHOME's gateway, config, light, switch, cover,
   binary sensor, sensor and climate modules, including `MESSAGE_TYPE_*` and
   `CLIMATE_MODE_*`. Preserve class identity and inheritance for `isinstance`
