@@ -16,4 +16,10 @@ class OWNEvent(OWNMessage):
     """
 
     WHO: int | None = None
-    
+
+    @staticmethod
+    def parse(data: str) -> OWNEvent | None:
+        message = OWNMessage.parse(data)
+        if not isinstance(message, OWNEvent) or not message.is_valid:
+            return None
+        return message

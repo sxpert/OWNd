@@ -7,6 +7,7 @@ from .own_event import OWNEvent
 from .own_scenario_event import OWNScenarioEvent
 from .own_lighting_event import OWNLightingEvent
 from .own_automation_event import OWNAutomationEvent
+from .own_load_management import OWNLoadManagement
 from .own_heating_event import OWNHeatingEvent
 from .own_alarm_event import OWNAlarmEvent
 from .own_aux_event import OWNAuxEvent
@@ -49,6 +50,7 @@ _OWN_EVENT_TYPES: list[ tOWNEvent | tOWNMsgFactory ] = [
     OWNScenarioEvent,
     OWNLightingEvent,
     OWNAutomationEvent,
+    OWNLoadManagement,
     OWNHeatingEvent,
     OWNAlarmEvent,
     OWNAuxEvent,

@@ -233,7 +233,10 @@ class OWNMessage:
     #
     #==============================================================================================
 
-    def __init__(self: OWNMessage, data: str, match: Match[str] | None = None) -> None:
+    def __init__(self: OWNMessage, 
+                 data: str, 
+                 match: Match[str] | None = None,
+                 legacy_behavior: bool = True) -> None:
         
         self._raw = data
         self._match = match
@@ -260,8 +263,9 @@ class OWNMessage:
                 _: bool = _func(self)
                 break
 
-        if not self._is_valid_message:
-            raise InvalidMessageError(self._raw)
+        if not legacy_behavior:    
+            if not self._is_valid_message:
+                raise InvalidMessageError(self._raw)
 
     @property
     def is_event(self: OWNMessage) -> bool:
@@ -437,3 +441,14 @@ class OWNMessage:
     def __str__(self) -> str:
         return self._raw
 
+    #==============================================================================================
+    #
+    #
+    #
+    #==============================================================================================
+
+    @staticmethod
+    def parse(data: str) -> OWNMessage | None:
+        from .own_message_factory import message_factory
+        return message_factory(data)
+    

@@ -15,19 +15,21 @@ from .own_command.own_gateway_command import OWNGatewayCommand
 from .own_command.own_heating_command import OWNHeatingCommand
 from .own_command.own_lighting_command import OWNLightingCommand
 
+
 from .own_event.own_event import OWNEvent
-from .own_event.own_alarm_event import OWNAlarmEvent
-from .own_event.own_automation_event import OWNAutomationEvent
-from .own_event.own_aux_event import OWNAuxEvent
-from .own_event.own_cen_event import OWNCENEvent
-from .own_event.own_cen_plus_event import OWNCENPlusEvent
-from .own_event.own_dry_contact_event import OWNDryContactEvent
-from .own_event.own_energy_event import OWNEnergyEvent
-from .own_event.own_gateway_event import OWNGatewayEvent
-from .own_event.own_heating_event import OWNHeatingEvent
-from .own_event.own_lighting_event import OWNLightingEvent
-from .own_event.own_scenario_event import OWNScenarioEvent
-from .own_event.own_scene_event import OWNSceneEvent
+from .own_event.own_scenario_event import OWNScenarioEvent      #  0
+from .own_event.own_lighting_event import OWNLightingEvent      #  1
+from .own_event.own_automation_event import OWNAutomationEvent  #  2
+from .own_event.own_load_management import OWNLoadManagement    #  3
+from .own_event.own_heating_event import OWNHeatingEvent        #  4
+from .own_event.own_alarm_event import OWNAlarmEvent            #  5
+from .own_event.own_aux_event import OWNAuxEvent                #  9
+from .own_event.own_gateway_event import OWNGatewayEvent        # 13
+from .own_event.own_cen_event import OWNCENEvent                # 15 
+from .own_event.own_scene_event import OWNSceneEvent            # 17
+from .own_event.own_energy_event import OWNEnergyEvent          # 18
+from .own_event.own_cen_plus_event import OWNCENPlusEvent       # 25 / [ 21 - 28 ]
+from .own_event.own_dry_contact_event import OWNDryContactEvent # 25 / [ 31, 32 ]
 
 __all__ = [
 
@@ -88,16 +90,17 @@ __all__ = [
     'OWNLightingCommand',
 
     'OWNEvent',
-    'OWNAlarmEvent',
+    'OWNScenarioEvent',
+    'OWNLightingEvent',
     'OWNAutomationEvent',
+    'OWNLoadManagement',
+    'OWNHeatingEvent',
+    'OWNAlarmEvent',
     'OWNAuxEvent',
+    'OWNGatewayEvent',
     'OWNCENEvent',
+    'OWNEnergyEvent',
+    'OWNSceneEvent',
     'OWNCENPlusEvent',
     'OWNDryContactEvent',
-    'OWNEnergyEvent',
-    'OWNGatewayEvent',
-    'OWNHeatingEvent',
-    'OWNLightingEvent',
-    'OWNScenarioEvent',
-    'OWNSceneEvent',
 ]

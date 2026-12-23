@@ -66,25 +66,4 @@ def message_factory(data: str) -> OWNMessage | None:
             # logger.debug(f"   @ {_msg}")
             return _msg
     return None
-
-    # if (
-    #     MSG_RE_ACK.match(data)
-    #     or MSG_RE_NACK.match(data)
-    #     or MSG_RE_COMMAND_SESSION.match(data)
-    #     or MSG_RE_EVENT_SESSION.match(data)
-    #     or MSG_RE_NONCE.match(data)
-    #     or MSG_RE_SHA.match(data)
-    # ):
-    #     return OWNSignaling(data)
-    # elif MSG_RE_STATUS.match(data) or MSG_RE_DIMENSION_REQUEST_REPLY.match(data):
-    #     logger.warning(f"OWNEvent({data})")
-    #     return OWNEvent.parse(data)
-    # elif (
-    #     MSG_RE_STATUS_REQUEST.match(data)
-    #     or MSG_RE_DIMENSION_REQUEST.match(data)
-    #     or MSG_RE_DIMENSION_WRITING.match(data)
-    # ):
-    #     logger.warning(f"OWNCommand({data})")
-    #     return OWNCommand.parse(data)
-
-    # return None
+ 

@@ -17,6 +17,8 @@ class OWNSignaling(OWNMessage):
     _sha_version: str | None
 
     def __init__(self: OWNSignaling, data: str) -> None:
+        from .own_message_regexp import MSG_RE_ACK
+        
         self._raw = data
         self._family = ""
         self._type = "UNKNOWN"
@@ -24,6 +26,14 @@ class OWNSignaling(OWNMessage):
         self._nonce = None
         self._sha_version = None
         self._is_valid_message = True
+
+        # test specifically for ack
+        _m = MSG_RE_ACK.match(data)
+        if _m is not None:
+            self._family = 'SIGNALING'
+            self._type = 'ACK'
+            self._human_readable_log = 'ACK.'
+            self._match = _m
 
     #----------------------------------------------------------------------------------------------
     #

@@ -21,6 +21,9 @@ public behavior as well as fixing the reconnect failures.
   invalid, unknown, signaling and command frames. Verify constructors,
   `is_valid`, `str(message)`, event properties, `entity`, `unique_id`,
   `event_content` and human-readable logs against the installed version.
+  - [x] Handle supported signaling frames through `OWNMessage.parse` and its
+    factory; reject unsupported SHA versions. Full direct `OWNSignaling`
+    constructor compatibility is deferred because MyHOME does not call it.
 - [ ] Preserve `OWNGateway` and discovery interfaces, dictionary keys and
   configuration-flow results.
   - [x] Merge discovery details into `GatewayInfo`; provide dictionary-returning

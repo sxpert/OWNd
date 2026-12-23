@@ -6,9 +6,10 @@ import re
 
 import pytest
 
-from OWNd.message.own_exceptions import InvalidMessageError
+from OWNd.message.own_exceptions import InvalidMessageError, InvalidSHAVersion
 from OWNd.message.own_message import OWNMessage
 from OWNd.message.own_message_regexp import MSG_RE_STATUS
+from OWNd.message.own_signaling import OWNSignaling
 
 
 #==============================================================================================
@@ -19,14 +20,20 @@ class TestConstruction:
 
     def test_invalid_message_raises(self):
         with pytest.raises(InvalidMessageError) as exc_info:
-            OWNMessage("garbage")
+            OWNMessage("garbage", legacy_behavior=False)
         assert exc_info.value.raw == "garbage"
         assert "Invalid OWn message: 'garbage'" in str(exc_info.value)
 
     @pytest.mark.parametrize("raw", ["", "*", "##", "*abc*def##"])
     def test_various_invalid_messages_raise(self, raw):
         with pytest.raises(InvalidMessageError):
-            OWNMessage(raw)
+            OWNMessage(raw, legacy_behavior=False)
+
+    @pytest.mark.parametrize("raw", ["garbage", "", "*", "##", "*abc*def##"])
+    def test_invalid_message_defaults_to_legacy_behavior(self, raw):
+        m = OWNMessage(raw)
+        assert m.is_valid is False
+        assert str(m) == raw
 
     def test_repr_and_str_return_raw(self):
         m = OWNMessage("*1*2*0##")
@@ -38,6 +45,46 @@ class TestConstruction:
         # human_readable_log currently returns the raw message unchanged.
         m = OWNMessage("*1*999#1#2*0##")
         assert m.human_readable_log == "*1*999#1#2*0##"
+
+
+class TestSignaling:
+
+    @pytest.mark.parametrize(
+        ("raw", "kind", "log", "nonce", "sha_version"),
+        [
+            ("*#*1##", "ack", "ACK.", None, None),
+            ("*#*0##", "nack", "NACK.", None, None),
+            ("*99*0##", "command_session", "Command session requested.", None, None),
+            ("*99*1##", "event_session", "Event session requested.", None, None),
+            ("*#123456##", "nonce", "Nonce challenge received: 123456.", "123456", None),
+            ("*98*1##", "sha1", "SHA-1 challenge received.", None, "1"),
+            ("*98*2##", "sha256", "SHA-256 challenge received.", None, "2"),
+        ],
+    )
+    def test_parse_signaling(self, raw, kind, log, nonce, sha_version):
+        message = OWNMessage.parse(raw)
+        assert isinstance(message, OWNSignaling)
+        assert message.is_valid is True
+        assert str(message) == raw
+        assert message.human_readable_log == log
+        assert message.is_ack() == (kind == "ack")
+        assert message.is_nack() == (kind == "nack")
+        assert message.is_nonce() == (kind == "nonce")
+        assert message.is_sha() == (kind in ("sha1", "sha256"))
+        assert message.is_sha_1() == (kind == "sha1")
+        assert message.is_sha_256() == (kind == "sha256")
+        assert message.sha_version == sha_version
+        if nonce is not None:
+            assert message.nonce == nonce
+
+    @pytest.mark.parametrize("raw", ["*98*0##", "*98*3##", "*98*9##"])
+    def test_unsupported_sha_version_is_rejected(self, raw):
+        with pytest.raises(InvalidSHAVersion):
+            OWNMessage.parse(raw)
+
+    @pytest.mark.parametrize("raw", ["garbage", "*98*X##"])
+    def test_unrecognized_signaling_returns_none(self, raw):
+        assert OWNMessage.parse(raw) is None
 
 
 #==============================================================================================
